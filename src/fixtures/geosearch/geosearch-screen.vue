@@ -72,7 +72,7 @@ import type { PropType } from 'vue';
 import type { InstanceAPI, PanelInstance } from '@/api';
 import { GlobalEvents } from '@/api';
 import { Polygon, SpatialReference } from '@/geo/api';
-import { useGeosearchStoreOld } from './store/index.ts';
+import { useGeosearchStore } from './store/index';
 import GeosearchBar from './search-bar.vue';
 import GeosearchTopFilters from './top-filters.vue';
 import GeosearchBottomFilters from './bottom-filters.vue';
@@ -85,7 +85,7 @@ import to from 'await-to-js';
 
 const { t } = useI18n();
 const iApi = inject('iApi') as InstanceAPI;
-const geosearchStore = useGeosearchStoreOld();
+const geosearchStore = useGeosearchStore();
 
 defineProps({
     panel: {

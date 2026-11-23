@@ -48,6 +48,7 @@ class QueryPayload {
     }
 }
 
+// NOTE: this is different than the runQuery from teh store & currently in search logic
 export async function runQuery(config: IGeosearchConfig, query: string): Promise<QueryPayload> {
     let queryPayload: QueryPayload;
     let cleanedInput: string;
@@ -100,75 +101,6 @@ export async function runQuery(config: IGeosearchConfig, query: string): Promise
 
     return queryPayload;
 }
-
-/**
- * Runs a url that expects a JSON return value. Returns the result when it arrives
- * @param url
- * @returns
- */
-export const jsonRequest = async (url: string): Promise<any> => {
-    const [rErr, rRes] = await to(axios.get(url));
-
-    if (rErr) {
-        console.error('Request error from ' + url);
-        console.error(rErr);
-        return Promise.reject('Could not load results from remote service.');
-    } else {
-        return rRes.data;
-    }
-};
-
-/**
- * Makes a bbox around a point based lon lat
- *
- * @param lon longitude
- * @param lat latitude
- * @param expand factor (in degrees) to push out each side
- * @returns four number bbox array
- */
-const fakeBBox = (lon: number, lat: number, expand: number): Array<number> => [
-    lon + expand,
-    lat - expand,
-    lon - expand,
-    lat + expand
-];
-
-/**
- * Generate a search url.
- * Lat / Lon params are ignored if useLocate is true
- *
- * @param queryPayload the query inputs, used to configure the url
- * @param useLocate if true, uses the GeoLocation service (street addresses, FSA, NTS). Otherwise uses the GeoName service (named locations, default)
- * @param lat if provided, does a search based on co-ords instead of name.
- * @param lon if provided, does a search based on co-ords instead of name.
- * @returns the url
- */
-const getUrl = (queryPayload: QueryPayload, useLocate?: boolean, lat?: number, lon?: number): string => {
-    let url = '';
-    const config = queryPayload.config;
-    if (useLocate) {
-        // URL for FSA and NFA search
-        url = config.geoLocateUrl + '?q=' + queryPayload.query;
-    } else {
-        if (lat && lon) {
-            // lat long URL
-            url = `${config.geoNameUrl}?lat=${lat}&lon=${lon}&num=${config.maxResults}`;
-        } else {
-            // plain name based search
-            url = `${config.geoNameUrl}?q=${queryPayload.query}&num=${config.maxResults}`;
-        }
-
-        // filter params for geoname service
-        if (config.categories.length > 0) {
-            url += `&concise=${config.categories.join(',')}`;
-        }
-        if (config.officialOnly) {
-            url += '&category=O';
-        }
-    }
-
-    return url;
-};
 
 /**
  * Converts results from the name service to our standardized format.

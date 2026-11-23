@@ -35,8 +35,8 @@
                 <option value="" disabled hidden>
                     {{ t('geosearch.filters.category') }}
                 </option>
-                <option v-for="t in types" :key="t.code">
-                    {{ t.name }}
+                <option v-for="c in categories" :key="c.code">
+                    {{ c.name }}
                 </option>
             </select>
             <button
@@ -67,14 +67,14 @@ import type { GeosearchAPI } from '../api/geosearch';
 import { useGeosearchStore } from '../store';
 import { useI18n } from 'vue-i18n';
 import type { QueryFilters } from '../definitions';
-import type { ProvinceInfo } from '../dov-tools';
+import type { CategoryInfo, ProvinceInfo } from '../dov-tools';
 
 const { t } = useI18n();
 const iApi = inject('iApi') as InstanceAPI;
 const geosearchStore = useGeosearchStore();
 
 const provinces = ref<Array<ProvinceInfo>>([]);
-const types = ref<Array<any>>([]);
+const categories = ref<Array<CategoryInfo>>([]);
 const watchers = ref<Array<() => void>>([]);
 
 const queryParams = computed<QueryFilters>(() => geosearchStore.queryParams as QueryFilters);
@@ -101,14 +101,18 @@ const updateProvincesAndTypes = () => {
 
     geosearchStore.initService(iApi.language, iApi.fixture.get<GeosearchAPI>('geosearch').config);
 
-    // convert current province and type selection to new lang
-    // TODO revisit this. would it make more sense for the queryParam to be the abbr value?   Same with type
-    const queryProvCode = provinces.value.find(prov => queryParams.value.province === prov.name)?.code;
-    const queryTypeCode = types.value.find(type => queryParams.value.category === type.name)?.code;
+    provinces.value = geosearchStore.provinceList;
+    categories.value = geosearchStore.filteredCategoryList;
 
     // populate province and type selection lists in new lang
 
-    provinces.value = geosearchStore.provinceList;
+    /*
+
+   // convert current province and type selection to new lang
+    // TODO revisit this. would it make more sense for the queryParam to be the abbr value?   Same with type
+    const queryProvCode = provinces.value.find(prov => queryParams.value.province === prov.name)?.code || '..';
+    const queryTypeCode = types.value.find(type => queryParams.value.category === type.name)?.code;
+
     setProvince({
         province: geosearchStore.provinceList.find(prov => prov.code === queryProvCode)?.name,
         forceReRun: true
@@ -121,11 +125,14 @@ const updateProvincesAndTypes = () => {
             forceReRun: true
         });
     });
+    */
 };
 
 onBeforeMount(() => {
     // do initial load, and setup reload when app language changes
     updateProvincesAndTypes();
+
+    // TODO not sure this is needed. as long as the store updates, everything should be reactive
     watchers.value.push(watch(language, updateProvincesAndTypes));
 });
 

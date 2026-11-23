@@ -3,7 +3,7 @@ import { GeoSearchUI } from './geosearch.feature-old';
 import { computed, ref } from 'vue';
 import type { ISearchResult, MapExtentFilter, QueryFilters } from '../definitions';
 import type { CategoryInfo, ProvinceInfo } from '../dov-tools';
-import { categoryData, provinceData } from '../dov-tools';
+import { categoryData, filterValidCategories, provinceData } from '../dov-tools';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
     // NOTE this is just defining the reactive instance of GSUI. The lang gets properly set in .initService()
@@ -53,6 +53,8 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     const loadingResults = ref<boolean>(false);
     const failedServices = ref<Array<string>>([]);
 
+    const serviceUrl = ref<string>('');
+
     // TODO ideally we wouldn't need this and could just bind to the reactive instance.$i18n.locale.value
     //      It seems stores are not tied to the instance (maybe?), so doing this for now.
     //      If there is a smart way to link it, do so cuz this is a bit silly
@@ -74,8 +76,36 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      */
     const categoryList = computed<Array<CategoryInfo>>(() => categoryData[gsLang.value].toSorted(sortyMcGhee));
 
+    /**
+     * Returns the list of category abbr/name objects in the active language, sorted by name, with banned categories
+     * stripped.
+     */
+    // TODO if we implement filtered/excluded categories, add in the exclude parameter.
+    //      prob best way is to make it a reactive array here, initialize in initService(), then pass in here.
+    //      if we drop the filtering, this can be deleted
+    const filteredCategoryList = computed<Array<CategoryInfo>>(() => filterValidCategories(categoryList.value));
+
     function initService(lang: string, config: any) {
         gsLang.value = lang as 'en' | 'fr';
+        // TODO solidify the name, add to schema as optional
+        serviceUrl.value = config.serviceUrl || 'https://geolocator.api.geo.ca/';
+
+        // TODO i dont like this here. should be in some config setup module.
+        // TODO make a type for the config??
+        if (config?.customSources?.length) {
+            // for every custom source category, check if we have that category registered for
+            // the current language. if not, add it to our list.
+            const catDataLangList = categoryData[gsLang.value];
+            config.customSources.forEach((src: any) => {
+                if (!catDataLangList.some(t => t.code === src.code)) {
+                    catDataLangList.push({
+                        code: src.code,
+                        name: src.catName
+                    });
+                }
+            });
+        }
+
         GSservice.value = new GeoSearchUI(lang, config);
     }
 
@@ -170,7 +200,9 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         failedServices,
         provinceList,
         categoryList,
+        filteredCategoryList,
         gsLang,
+        serviceUrl,
         initService,
         setProvince,
         setType,
