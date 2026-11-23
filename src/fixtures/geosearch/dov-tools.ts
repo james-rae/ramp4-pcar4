@@ -377,3 +377,20 @@ export function fsaToProvince(fsa: string): ProvinceInfo {
 
     return abbrToProvince(provCode);
 }
+
+/**
+ * remove any excluded categories indicated by config
+ * @param fullList list of all categories
+ * @param exclude category code or array of category codes to exclude
+ * @returns list with the excluded categories removed
+ */
+export function filterValidCategories(fullList: Array<CategoryInfo>, exclude?: string | string[]): Array<CategoryInfo> {
+    // TODO see if we're still supporting this config, due to category nonsense
+
+    exclude = typeof exclude === 'string' ? [exclude] : exclude;
+    if (exclude && exclude.length > 0) {
+        return fullList.filter(nugget => !exclude.includes(nugget.code));
+    } else {
+        return fullList;
+    }
+}

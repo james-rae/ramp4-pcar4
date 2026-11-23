@@ -1,9 +1,11 @@
 import type { Extent } from '@/geo/api';
 import type { CategoryCode, ProvCode, ProvinceInfo } from './dov-tools';
 
+/*
 export interface IGenericObjectType {
     [key: string]: string;
 }
+*/
 
 /**
  * FSA / NTS / Address / Name / LatLon
@@ -15,8 +17,8 @@ export type FlavourKey = 'fsa' | 'nts' | 'add' | 'nme' | 'llg';
  * this is a flattened version from the actual RAMP config. Easier to bind to.
  */
 export interface IGeosearchConfig {
-    geoNameUrl: string;
-    geoLocateUrl: string;
+    // geoNameUrl: string;
+    // geoLocateUrl: string;
     fsaUrl: string;
     categories: string[];
     /**
@@ -26,10 +28,10 @@ export interface IGeosearchConfig {
     sortOrder: string[];
     disabledSearchTypes: string[];
     maxResults: number;
-    officialOnly: boolean;
-    language: string;
-    types: ITypes;
-    provinces: IProvinces;
+    //  officialOnly: boolean;  dead
+    // language: string;  from the store
+    //  types: ITypes;  from the store, dov-tools
+    // provinces: IProvinces;  from the store, dov-tools
     customSources: ICustomSource[];
 }
 
@@ -46,12 +48,14 @@ export interface INameResponse {
     bbox: number[];
 }
 
+/*
 export interface ITypes {
     allTypes: IGenericObjectType;
     validTypes: IGenericObjectType;
     typesFetched: boolean;
     filterValidTypes(exclude?: string | string[]): IGenericObjectType;
 }
+    */
 
 /*
 export interface IProvinces {
