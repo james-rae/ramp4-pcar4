@@ -13,10 +13,17 @@ export interface IGenericObjectType {
 export type FlavourKey = 'fsa' | 'nts' | 'add' | 'nme' | 'llg';
 
 /**
+ * Source of the result. Matches the keys param values on the geolocator api, except for 'cust' and 'ramp' (which are custom source and ramp system result)
+ */
+export type SourceKey = 'geonames' | 'nominatim' | 'locate' | 'fsa' | 'nts' | 'ramp' | 'cust';
+
+/**
  * Config object is used by all query classes.
  * this is a flattened version from the actual RAMP config. Easier to bind to.
  */
 export interface IGeosearchConfig {
+    // TODO nuke this
+
     // geoNameUrl: string;
     // geoLocateUrl: string;
     fsaUrl: string;
@@ -74,13 +81,13 @@ export interface IProvinces {
  * @interface ICustomSource
  * @property {String} code Unique code identifier for the type
  * @property {String} catName Category name for the type
- * @property {(term: string) => Promise<ISearchResult[]>} onSearch Function that searches by a term and returns matching results
+ * @property {(term: string) => Promise<SearchResultItem[]>} onSearch Function that searches by a term and returns matching results
  */
 
 export interface ICustomSource {
     code: string;
     catName: string;
-    onSearch: (term: string) => Promise<ISearchResult[]>;
+    onSearch: (term: string) => Promise<SearchResultItem[]>;
 }
 
 /**
@@ -107,7 +114,10 @@ export type LocationResponseList = ILocationResponse[];
  */
 export const FSATOKEN = '~FSA~';
 
-export interface ISearchResult {
+/**
+ * Individual search result thing
+ */
+export interface SearchResultItem {
     /**
      * Primary display name
      */
@@ -116,29 +126,38 @@ export interface ISearchResult {
     /**
      * What shows on the second line.
      */
-    type: string;
+    category: string;
 
     /**
      * Bounding box to zoom to, in Latlon
      */
-    bbox: Array<number>;
+    bbox: [number, number, number, number];
 
     /**
      * What the source of this entry was
      */
     flav: FlavourKey;
 
-    location: {
-        /**
-         * Not always an actual city. Name of appropriate sub-province location, if one exists
-         */
-        city?: string;
+    /**
+     * Origin of the result
+     */
+    source: SourceKey;
 
-        /**
-         * Province information object
-         */
-        province?: ProvinceInfo;
-    };
+    /**
+     * Location name of the local area the result is situated in. Typically only present in openstreetmap results
+     */
+    minorLoc?: string;
+
+    /**
+     * Location name of larger area the result is situated in.
+     */
+
+    majorLoc?: string; // this used to be .location.city
+
+    /**
+     * Province information object
+     */
+    province?: ProvinceInfo;
 
     /**
      * Lower number appears higher in the list
@@ -146,7 +165,25 @@ export interface ISearchResult {
     order: number;
 }
 
-export type SearchResultList = Array<ISearchResult>;
+export type SearchResultList = Array<SearchResultItem>;
+
+/**
+ * Result collection of stuff
+ */
+export interface QueryResponse {
+    /**
+     * Error messages
+     */
+    failedServs: Array<string>;
+
+    /**
+     * Results list
+     */
+    results: SearchResultList;
+
+    // TODO possibly add:
+    // - the pattern regex result?? nah prob not, its ui only thing
+}
 
 /**
  * Additional filters for a query

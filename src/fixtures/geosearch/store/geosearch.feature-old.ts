@@ -5,7 +5,7 @@
 import Provinces from './provinces-old';
 import Types from './types-old';
 import * as GeoSearchQuery from './query-old';
-import type { ICustomSource, IGeosearchConfig, IProvinceInfo, ISearchResult } from '../definitions';
+import type { ICustomSource, IGeosearchConfig, IProvinceInfo, SearchResultItem } from '../definitions';
 import { FSATOKEN } from '../definitions';
 import { useGeosearchStoreOld } from './geosearch-store-old';
 
@@ -85,14 +85,14 @@ export class GeoSearchUI {
         customSources = uConfig?.customSources ?? [];
         customSources = customSources.map(src => ({
             ...src,
-            onSearch: async (searchTerm: string): Promise<ISearchResult[]> => {
+            onSearch: async (searchTerm: string): Promise<SearchResultItem[]> => {
                 const data: Array<any> = (src as any).data ?? [];
                 const geosearchStore = useGeosearchStoreOld();
                 // the main searcher is encoding the search term for web requests. Since we are now searching plain text, reverse.
                 const cleanedTerm = decodeURIComponent(geosearchStore.lowerNoAccent(searchTerm)).replace('*', '');
                 return data
                     .filter(item => item.name.toLowerCase().includes(cleanedTerm))
-                    .map<ISearchResult>(item => ({
+                    .map<SearchResultItem>(item => ({
                         name: item.name,
                         type: src.catName,
                         bbox: item.bbox,
@@ -134,41 +134,6 @@ export class GeoSearchUI {
 
     set typeList(val) {
         (<any>this)._typeList = val;
-    }
-
-    /**
-     * Tests a string against a goal string and returns a levenshtein distance number.
-     * The lower the number, the better the match.
-     *
-     * @param goalText gold standard text we are comparing against
-     * @param testText text to evaluate against the goal
-     * @returns a weight number
-     */
-    levenshteinDistance(goalText: string, testText: string) {
-        // sanitize strings
-        testText = testText.toLowerCase().trim();
-        goalText = decodeURI(goalText.toLowerCase().replace('*', ''));
-
-        /* Use a modified levenshtein distance algorithm to compute the 'distance' between the query and the result.
-         The distance is computed by assessing each letter where:
-         - insertion costs 0.2
-         - deletion, substitution cost 1
-        */
-        const levDistance = [];
-        for (let i = 0; i <= testText.length; i++) {
-            levDistance[i] = [i];
-            for (let j = 1; j <= goalText.length; j++) {
-                levDistance[i][j] =
-                    i === 0
-                        ? j
-                        : Math.min(
-                              levDistance[i][j - 1] + 1, // delete
-                              levDistance[i - 1][j] + 0.2, // insert
-                              levDistance[i - 1][j - 1] + (goalText[j - 1] === testText[i - 1] ? 0 : 1) // substitute
-                          );
-            }
-        }
-        return levDistance[testText.length][goalText.length];
     }
 
     /**
@@ -215,7 +180,7 @@ export class GeoSearchUI {
         // matches first.
 
         const maxRes = this.config.maxResults;
-        let final: Array<ISearchResult>;
+        let final: Array<SearchResultItem>;
 
         if (priorityResults.length >= maxRes) {
             // already enough hits in priority. givver.
@@ -233,69 +198,6 @@ export class GeoSearchUI {
             results: final,
             failedServs: queryPayload.failedServs
         };
-    }
-
-    /**
-     * Waits for the download of province data from geogratis, then returns it
-     *
-     * @return {Promise<Array>} resolves to a list of formatted province objects
-     */
-    fetchProvinces(): Promise<Array<IProvinceInfo>> {
-        // uses an interval to watch for the flag on the .provinces object.
-        // when the flag hits, it signals the download is done.
-
-        return new Promise(resolve => {
-            const provsWatcher = setInterval(() => {
-                if (this.config.provinces.listFetched) {
-                    clearInterval(provsWatcher);
-                    resolve(this.config.provinces.provinceList);
-                }
-            }, 100);
-        });
-    }
-
-    /**
-     * Return a promise that resolves to a list of formatted type objects
-     *
-     * @return {Promise<Array>} a promise that resolves to a list of formatted type objects
-     */
-    fetchTypes(): Promise<Array<any>> {
-        return new Promise(resolve => {
-            const typesWatcher = setInterval(() => {
-                if (this.config.types.typesFetched) {
-                    clearInterval(typesWatcher);
-                    const typeList: { code: any; name: any }[] = [];
-                    // add a '...' option as a way to clear province filter
-                    const reset = {
-                        code: -1,
-                        name: '...'
-                    };
-                    typeList.push(reset);
-                    // obtain the type filters stored in config
-                    const rawTypes = this.config.types.allTypes;
-                    for (const type in rawTypes) {
-                        if (!(<any>this)._excludedTypes.includes(type)) {
-                            typeList.push({
-                                code: type,
-                                name: rawTypes[type]
-                            });
-                        }
-                    }
-                    if (this.config.customSources.length) {
-                        this.config.customSources.forEach(src => {
-                            if (!typeList.some(t => t.code === src.code)) {
-                                typeList.push({
-                                    code: src.code,
-                                    name: src.catName
-                                });
-                            }
-                        });
-                    }
-                    this.typeList = typeList;
-                    resolve(this.typeList);
-                }
-            }, 100);
-        });
     }
 }
 
