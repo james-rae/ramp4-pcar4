@@ -79,7 +79,7 @@ import GeosearchBottomFilters from './bottom-filters.vue';
 import LoadingBar from './components/loading-bar.vue';
 import { jsonRequest } from './store/query-old.ts';
 import { useI18n } from 'vue-i18n';
-import type { ISearchResult } from './definitions.ts';
+import type { SearchResultItem } from './definitions.ts';
 import { FSATOKEN } from './definitions.ts';
 import to from 'await-to-js';
 
@@ -94,13 +94,13 @@ defineProps({
 });
 
 const cleanedSearchVal = computed<string>(() => geosearchStore.searchVal.replace(/["!*$+?^{}()|[\]\\]/g, '').trim());
-const searchResults = computed<Array<ISearchResult>>(() => geosearchStore.searchResults);
+const searchResults = computed<Array<SearchResultItem>>(() => geosearchStore.searchResults);
 const loadingResults = computed<boolean>(() => geosearchStore.loadingResults);
 const failedServices = computed<string[]>(() => geosearchStore.failedServices);
 const fsaLookupUrl = computed<string>(() => geosearchStore.GSservice.config.fsaUrl);
 
 // zoom in to a clicked result
-const zoomIn = async (result: ISearchResult): Promise<void> => {
+const zoomIn = async (result: SearchResultItem): Promise<void> => {
     let zoomPromise: Promise<void> | undefined;
 
     // use fancy fsa boundary service if appropriate
@@ -122,7 +122,7 @@ const zoomIn = async (result: ISearchResult): Promise<void> => {
         }
 
         // solution if the response time here becomes too noticeable.
-        // 1. add new property to ISearchResult -->  esriPoly?: { rings: number[][][], sr: any}
+        // 1. add new property to SearchResultItem -->  esriPoly?: { rings: number[][][], sr: any}
         // 2. move the url check and json request into runFSAQuery()
         // 3. if it runs & returns, stick the values on fancyResult.esriPoly
         // 4. the logic here changes to check if result.esriPoly exists. if so, makes the new Polygon() and zoomies it

@@ -1,6 +1,6 @@
 // Handles the act of searching for stuff
 
-import type { ISearchResult, QueryFilters } from './definitions';
+import type { SearchResultItem, QueryFilters } from './definitions';
 import { useGeosearchStore } from './store';
 import to from 'await-to-js';
 import axios from 'redaxios';
@@ -23,21 +23,6 @@ export const jsonRequest = async (url: string): Promise<any> => {
 };
 
 /**
- * Makes a bbox around a point based lon lat
- *
- * @param lon longitude
- * @param lat latitude
- * @param expand factor (in degrees) to push out each side
- * @returns four number bbox array
- */
-const fakeBBox = (lon: number, lat: number, expand: number): Array<number> => [
-    lon + expand,
-    lat - expand,
-    lon - expand,
-    lat + expand
-];
-
-/**
  * Generate a search url.
  * Lat / Lon params are ignored if useLocate is true
  *
@@ -57,6 +42,8 @@ const getUrl = (queryPayload: QueryFilters, useLocate?: boolean, lat?: number, l
     //      address and name are standard now
     //      make hte choice when we know when this gets called: pre or post regex (prob post)
 
+    // TODO this needs this.$vApp.$pinia param
+    //      alternately
     const gsStore = useGeosearchStore();
     let url = gsStore.serviceUrl;
 
@@ -86,6 +73,57 @@ const getUrl = (queryPayload: QueryFilters, useLocate?: boolean, lat?: number, l
 };
 
 /**
+ * Makes a bbox around a point based lon lat
+ *
+ * @param lon longitude
+ * @param lat latitude
+ * @param expand factor (in degrees) to push out each side
+ * @returns four number bbox array
+ */
+// TODO revist: is this still needed? What results are using this?
+const fakeBBox = (lon: number, lat: number, expand: number): Array<number> => [
+    lon + expand,
+    lat - expand,
+    lon - expand,
+    lat + expand
+];
+
+/**
+ * Tests a string against a goal string and returns a levenshtein distance number.
+ * The lower the number, the better the match.
+ *
+ * @param goalText gold standard text we are comparing against
+ * @param testText text to evaluate against the goal
+ * @returns a weight number
+ */
+function levenshteinDistance(goalText: string, testText: string): number {
+    // sanitize strings
+    testText = testText.toLowerCase().trim();
+    goalText = decodeURI(goalText.toLowerCase().replace('*', ''));
+
+    /* Use a modified levenshtein distance algorithm to compute the 'distance' between the query and the result.
+         The distance is computed by assessing each letter where:
+         - insertion costs 0.2
+         - deletion, substitution cost 1
+        */
+    const levDistance = [];
+    for (let i = 0; i <= testText.length; i++) {
+        levDistance[i] = [i];
+        for (let j = 1; j <= goalText.length; j++) {
+            levDistance[i][j] =
+                i === 0
+                    ? j
+                    : Math.min(
+                          levDistance[i][j - 1] + 1, // delete
+                          levDistance[i - 1][j] + 0.2, // insert
+                          levDistance[i - 1][j - 1] + (goalText[j - 1] === testText[i - 1] ? 0 : 1) // substitute
+                      );
+        }
+    }
+    return levDistance[testText.length][goalText.length];
+}
+
+/**
  * Takes a string and converts it to an equivalent string that is lowercase and
  * has all accents removed from letters (e.g. é becomes e )
  */
@@ -99,104 +137,6 @@ export function lowerNoAccent(val: string): string {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase();
-}
-
-/**
- * Helper function that filters based on query parameters.
- *
- * @param {Boolean} visibleOnly Apply map extent filters
- * @param {QueryFilters}  queryParams Contains which filter to process
- * @param {Array<ISearchResult>}   data        An array of results from the query
- */
-function filterResults(
-    visibleOnly: boolean,
-    queryParams: QueryFilters,
-    data: Array<ISearchResult>
-): Array<ISearchResult> {
-    if (visibleOnly && queryParams.extent) {
-        // ensure bbox boundaries are within the current map extent properties
-        const extent = queryParams.extent!;
-        data = data.filter(
-            r =>
-                r.bbox[0] <= extent.xmax &&
-                r.bbox[1] <= extent.ymax &&
-                r.bbox[2] >= extent.xmin &&
-                r.bbox[3] >= extent.ymin
-        );
-    }
-    if (queryParams.province && queryParams.province !== '...') {
-        data = data.filter(r => r.location.province?.name && r.location.province.name === queryParams.province);
-    }
-    if (queryParams.type && queryParams.type !== '...') {
-        data = data.filter(r => r.type === queryParams.type);
-    }
-    return data;
-}
-
-/**
- * Runs the geosearch query to update visible search and the saved results.
- *
- * @function runQuery
- * @param {boolean} forceReRun whether to force the server query (i.e. the typed-in search) to run again
- */
-export function runQuery(forceReRun?: boolean): void {
-    // TODO rename to executeSearch or runSearch or something??
-    // TODO consider having a way to run the query with passed-in parameter values as overrides to the store values.
-    //      different approach is have a generalized version of this, then two other methods that call it,
-    //      one that collects data from store and makes the param payload, other accepts param payload.
-    //      the store-based one could live in the store. have the other one here for API call useage.
-    //      Also may want to separate the "search" and the "show in the UI" functionality.
-    //      Would let someone just get geosearch stuff without the UI going ham.
-
-    const gsStore = useGeosearchStore();
-
-    // set loading flag to true and turn off when reach return
-    gsStore.loadingResults = true;
-
-    // Replace bad characters with empty string because the default geocratis service
-    // returns rubbish results if any of these characters are used, so we ignore them.
-    const cleanedSearchVal = gsStore.searchVal.replace(/["!*$+?^{}()|[\]\\]/g, '').trim();
-    if (!cleanedSearchVal) {
-        gsStore.searchResults = [];
-        gsStore.savedResults = [];
-        gsStore.loadingResults = false;
-    } else {
-        // run new query if different search term is entered
-        if ((cleanedSearchVal && cleanedSearchVal !== gsStore.lastSearchVal) || forceReRun) {
-            // watch for provinces and types to finish loading
-            const watcher = setInterval(() => {
-                if (GSservice.value.config.provinces.listFetched && GSservice.value.config.types.typesFetched) {
-                    clearInterval(watcher);
-                    GSservice.value.query(`${cleanedSearchVal}*`).then((data: any) => {
-                        gsStore.failedServices = data.failedServs;
-                        // store data for current search term
-                        gsStore.lastSearchVal = cleanedSearchVal;
-                        gsStore.savedResults = data.results;
-
-                        // replace old saved results
-                        const filteredData = filterResults(
-                            gsStore.resultsVisible,
-                            //@ts-expect-error TODO: explain why this is needed or remove
-                            gsStore.queryParams,
-                            gsStore.savedResults
-                        );
-                        gsStore.searchResults = filteredData || [];
-                        gsStore.loadingResults = false;
-                    });
-                }
-            }, 250);
-        } else {
-            // otherwise no new search term so we only need to filter on query param values
-            const filteredData = filterResults(
-                gsStore.resultsVisible,
-                //@ts-expect-error TODO: explain why this is needed or remove
-                gsStore.queryParams,
-                gsStore.savedResults
-            );
-            gsStore.searchResults = filteredData || [];
-            gsStore.loadingResults = false;
-        }
-    }
 }
 
 /**
@@ -258,4 +198,139 @@ export function makeSearchRegex(searchTerm: string): string {
                 .join('')
         )
         .join('|');
+}
+
+/**
+ * Helper function that filters based on query parameters.
+ *
+ * @param {Boolean} visibleOnly Apply map extent filters
+ * @param {QueryFilters}  queryParams Contains which filter to process
+ * @param {Array<SearchResultItem>}   data        An array of results from the query
+ */
+function filterResults(
+    visibleOnly: boolean,
+    queryParams: QueryFilters,
+    data: Array<SearchResultItem>
+): Array<SearchResultItem> {
+    if (visibleOnly && queryParams.extent) {
+        // ensure bbox boundaries are within the current map extent properties
+        const extent = queryParams.extent!;
+
+        // TODO this logic only works if the extent is in latlon. validate we're passing in a smart param
+        // TODO this logic forces bbox to be entirely in view. supporting partial match makes more sense i think. maybe center point in extent is easy compromise?
+        //      doing center could mean then projecting it and using map's extent, which is more accurate than mapext projected to latlon
+        data = data.filter(
+            r =>
+                r.bbox[0] <= extent.xmax &&
+                r.bbox[1] <= extent.ymax &&
+                r.bbox[2] >= extent.xmin &&
+                r.bbox[3] >= extent.ymin
+        );
+    }
+    if (queryParams.province && queryParams.province !== '..') {
+        data = data.filter(r => r.location.province?.name && r.location.province.name === queryParams.province);
+    }
+    if (queryParams.category && queryParams.category !== '..') {
+        data = data.filter(r => r.type === queryParams.category);
+    }
+    return data;
+}
+
+/**
+ * Runs the query for custom sources
+ */
+const runCustomSourceQuery = async (queryPayload: QueryPayload, sources: ICustomSource[]): Promise<void> => {
+    // TODO change so it returns the result instead of modifying a global?
+    const resultsArrays = await Promise.all(sources.map(src => src.onSearch(queryPayload.query)));
+    const customResults = resultsArrays.flat();
+    queryPayload.addResult(customResults);
+};
+
+/**
+ * Runs the query parameters against the location service (addresses, FSA, NTS), resolves with results
+ */
+const runLocationQuery = async (queryPayload: QueryPayload): Promise<LocationResponseList> => {
+    // TODO I suspect this dies and the general query thing just inspects the payload, applies keys. addresses will just be automatic now.
+    const [rErr, rRes] = await to(jsonRequest(getUrl(queryPayload, true)) as Promise<LocationResponseList>);
+
+    if (rErr) {
+        console.error('Geolocation service failed');
+        queryPayload.failedServs.push('geolocation');
+        return [];
+    } else {
+        return rRes;
+    }
+};
+
+/**
+ * Executes a search, collects data from all sources, sorts based on rules.
+ * Does not filter the result.
+ */
+export async function searchOrchestrator(): Promise<QueryResponse> {}
+
+/**
+ * Runs the geosearch query to update visible search and the saved results.
+ *
+ * @function runQuery
+ * @param {boolean} forceReRun whether to force the server query (i.e. the typed-in search) to run again
+ */
+export function runQuery(forceReRun?: boolean): void {
+    // TODO rename to executeSearch or runSearch or something??
+    // TODO consider having a way to run the query with passed-in parameter values as overrides to the store values.
+    //      different approach is have a generalized version of this, then two other methods that call it,
+    //      one that collects data from store and makes the param payload, other accepts param payload.
+    //      the store-based one could live in the store. have the other one here for API call useage.
+    //      Also may want to separate the "search" and the "show in the UI" functionality.
+    //      Would let someone just get geosearch stuff without the UI going ham.
+
+    // TODO this needs this.$vApp.$pinia param
+    const gsStore = useGeosearchStore();
+
+    // set loading flag to true and turn off when reach return
+    gsStore.loadingResults = true;
+
+    // Replace bad characters with empty string because the default geocratis service
+    // returns rubbish results if any of these characters are used, so we ignore them.
+    const cleanedSearchVal = gsStore.searchVal.replace(/["!*$+?^{}()|[\]\\]/g, '').trim();
+    if (!cleanedSearchVal) {
+        gsStore.searchResults = [];
+        gsStore.savedResults = [];
+        gsStore.loadingResults = false;
+    } else {
+        // run new query if different search term is entered
+        if ((cleanedSearchVal && cleanedSearchVal !== gsStore.lastSearchVal) || forceReRun) {
+            // watch for provinces and types to finish loading
+            const watcher = setInterval(() => {
+                if (GSservice.value.config.provinces.listFetched && GSservice.value.config.types.typesFetched) {
+                    clearInterval(watcher);
+                    GSservice.value.query(`${cleanedSearchVal}*`).then((data: any) => {
+                        gsStore.failedServices = data.failedServs;
+                        // store data for current search term
+                        gsStore.lastSearchVal = cleanedSearchVal;
+                        gsStore.savedResults = data.results;
+
+                        // replace old saved results
+                        const filteredData = filterResults(
+                            gsStore.resultsVisible,
+                            //@ts-expect-error TODO: explain why this is needed or remove
+                            gsStore.queryParams,
+                            gsStore.savedResults
+                        );
+                        gsStore.searchResults = filteredData || [];
+                        gsStore.loadingResults = false;
+                    });
+                }
+            }, 250);
+        } else {
+            // otherwise no new search term so we only need to filter on query param values
+            const filteredData = filterResults(
+                gsStore.resultsVisible,
+                //@ts-expect-error TODO: explain why this is needed or remove
+                gsStore.queryParams,
+                gsStore.savedResults
+            );
+            gsStore.searchResults = filteredData || [];
+            gsStore.loadingResults = false;
+        }
+    }
 }

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { GeoSearchUI } from './geosearch.feature-old';
 import { computed, ref } from 'vue';
-import type { ISearchResult, MapExtentFilter, QueryFilters } from '../definitions';
+import type { SearchResultItem, MapExtentFilter, QueryFilters } from '../definitions';
 import type { CategoryInfo, ProvinceInfo } from '../dov-tools';
 import { categoryData, filterValidCategories, provinceData } from '../dov-tools';
 
@@ -39,13 +39,13 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     /**
      * This represents the active, visible search (typed words and any filters)
      */
-    const searchResults = ref<Array<ISearchResult>>([]);
+    const searchResults = ref<Array<SearchResultItem>>([]);
 
     /**
      * This is the contents of the last server search result from the current search term.
      * Is used as input for local filters (like bounding box, province, etc) without re-querying the services.
      */
-    const savedResults = ref<Array<ISearchResult>>([]);
+    const savedResults = ref<Array<SearchResultItem>>([]);
 
     /**
      * When true, shows the loading indicator

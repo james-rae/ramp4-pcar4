@@ -324,6 +324,8 @@ function langPairMaker<T>(abbrArray: ReadonlyArray<T>, nameArray: Array<string>)
     }));
 }
 
+// TODO these data things probably need to move to the store. custom lists, especially the category, needs to be instance-specific
+
 export const provinceData: LangLookup<Array<ProvinceInfo>> = {
     en: langPairMaker(provCodes, provEn),
     fr: langPairMaker(provCodes, provFr)
@@ -335,6 +337,9 @@ export const categoryData: LangLookup<Array<CategoryInfo>> = {
 };
 
 function currLang(): 'en' | 'fr' {
+    // TODO this needs this.$vApp.$pinia param
+    //      revisit once categories are settled.
+    //      ideas: move back to store , pass in lang to worker methods ,
     return useGeosearchStore().gsLang;
 }
 

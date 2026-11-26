@@ -3,7 +3,7 @@ import type {
     IGeosearchConfig,
     INameResponse,
     IRawNameResult,
-    ISearchResult,
+    SearchResultItem,
     LocationResponseList,
     SearchResultList
 } from '../definitions';
@@ -14,6 +14,8 @@ import axios from 'redaxios';
  * Houses all the data for an active geosearch query
  */
 class QueryPayload {
+    // TODO i dont like this
+
     /**
      * Collection of goodness
      */
@@ -39,7 +41,7 @@ class QueryPayload {
         this.config = config;
     }
 
-    addResult(result: ISearchResult | SearchResultList): void {
+    addResult(result: SearchResultItem | SearchResultList): void {
         if (Array.isArray(result)) {
             this.results = this.results.concat(result);
         } else {
@@ -126,30 +128,6 @@ const normalizeNameItems = (config: IGeosearchConfig, items: INameResponse[]): S
 };
 
 /**
- * Runs the query for custom sources
- */
-const runCustomSourceQuery = async (queryPayload: QueryPayload, sources: ICustomSource[]): Promise<void> => {
-    const resultsArrays = await Promise.all(sources.map(src => src.onSearch(queryPayload.query)));
-    const customResults = resultsArrays.flat();
-    queryPayload.addResult(customResults);
-};
-
-/**
- * Runs the query parameters against the location service (addresses, FSA, NTS), resolves with results
- */
-const runLocationQuery = async (queryPayload: QueryPayload): Promise<LocationResponseList> => {
-    const [rErr, rRes] = await to(jsonRequest(getUrl(queryPayload, true)) as Promise<LocationResponseList>);
-
-    if (rErr) {
-        console.error('Geolocation service failed');
-        queryPayload.failedServs.push('geolocation');
-        return [];
-    } else {
-        return rRes;
-    }
-};
-
-/**
  * Hits the GeoName service using the search text and stores the results
  */
 const runGeoNameTextQuery = async (queryPayload: QueryPayload): Promise<void> => {
@@ -207,7 +185,7 @@ const runLatLongQuery = async (queryPayload: QueryPayload): Promise<void> => {
     //       codebase that could be stolen if this ever needs revisiting.
     //       search for  `class LatLongQuery extends Query`
 
-    const fancyResult: ISearchResult = {
+    const fancyResult: SearchResultItem = {
         name: `${lat},${lon}`,
         flav: 'llg',
         location: {},
@@ -238,7 +216,7 @@ const runFSAQuery = async (queryPayload: QueryPayload): Promise<void> => {
         const lat = coord[1];
         const lon = coord[0];
 
-        const fancyResult: ISearchResult = {
+        const fancyResult: SearchResultItem = {
             name: queryPayload.query,
             flav: 'fsa',
             bbox: fakeBBox(lon, lat, 0.03),
@@ -295,7 +273,7 @@ const runNTSQuery = async (queryPayload: QueryPayload): Promise<void> => {
         const lat = coord[1];
         const lon = coord[0];
 
-        const fancyResult: ISearchResult = {
+        const fancyResult: SearchResultItem = {
             name,
             flav: 'nts',
             bbox: ntsNugget.bbox ?? fakeBBox(lon, lat, 0.03),
