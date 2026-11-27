@@ -39,7 +39,7 @@ export interface IGeosearchConfig {
     // language: string;  from the store
     //  types: ITypes;  from the store, dov-tools
     // provinces: IProvinces;  from the store, dov-tools
-    customSources: ICustomSource[];
+    customSources: CustomSearchSource[];
 }
 
 /**
@@ -78,13 +78,13 @@ export interface IProvinces {
 /**
  * Custom geosearch search source structure
  *
- * @interface ICustomSource
+ * @interface CustomSearchSource
  * @property {String} code Unique code identifier for the type
  * @property {String} catName Category name for the type
  * @property {(term: string) => Promise<SearchResultItem[]>} onSearch Function that searches by a term and returns matching results
  */
 
-export interface ICustomSource {
+export interface CustomSearchSource {
     code: string;
     catName: string;
     onSearch: (term: string) => Promise<SearchResultItem[]>;

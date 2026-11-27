@@ -5,7 +5,7 @@
 import Provinces from './provinces-old';
 import Types from './types-old';
 import * as GeoSearchQuery from './query-old';
-import type { ICustomSource, IGeosearchConfig, IProvinceInfo, SearchResultItem } from '../definitions';
+import type { CustomSearchSource, IGeosearchConfig, IProvinceInfo, SearchResultItem } from '../definitions';
 import { FSATOKEN } from '../definitions';
 import { useGeosearchStoreOld } from './geosearch-store-old';
 
@@ -67,7 +67,7 @@ export class GeoSearchUI {
         let disabledSearchTypes: Array<string>;
         let maxResults: number;
         let officialOnly: boolean;
-        let customSources: ICustomSource[];
+        let customSources: CustomSearchSource[];
 
         if (settings) {
             categories = settings.categories ? settings.categories : [];

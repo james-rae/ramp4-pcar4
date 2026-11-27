@@ -1,5 +1,5 @@
 import type {
-    ICustomSource,
+    CustomSearchSource,
     IGeosearchConfig,
     INameResponse,
     IRawNameResult,

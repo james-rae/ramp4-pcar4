@@ -1,7 +1,7 @@
 // Handles the act of searching for stuff
 
-import type { SearchResultItem, QueryFilters } from './definitions';
-import { useGeosearchStore } from './store';
+import type { CustomSearchSource, QueryFilters, SearchResultItem } from './definitions';
+import type { GeosearchStore } from './store';
 import to from 'await-to-js';
 import axios from 'redaxios';
 
@@ -37,13 +37,19 @@ const getUrl = (queryPayload: QueryFilters, useLocate?: boolean, lat?: number, l
     // TODO add source to queryfilters.
     //      decide how to do that.  we have DOV of the server (locate, nominatim, fsa, nts)
     //      but we also have our internal "search type" from the regex (FlavourKey)
-    //      latlon needs a format (`lat,lon` or `(lat,lon)`, test it out)
+    //      latlon needs a format (`lat,lon` or `(lat,lon)`, test it out).  for latlong we can pass in the formatted thing as the search term
     //      fsa & nts need a keys applied
     //      address and name are standard now
     //      make hte choice when we know when this gets called: pre or post regex (prob post)
 
+    // params needed:
+    // lang
+    // base url
+    // search string (pre-formatted)
+    // optional keys array/string
+
     // TODO this needs this.$vApp.$pinia param
-    //      alternately
+    //      alternately pass in the url.
     const gsStore = useGeosearchStore();
     let url = gsStore.serviceUrl;
 
@@ -58,14 +64,6 @@ const getUrl = (queryPayload: QueryFilters, useLocate?: boolean, lat?: number, l
         } else {
             // plain name based search
             url = `${config.geoNameUrl}?q=${queryPayload.query}&num=${config.maxResults}`;
-        }
-
-        // filter params for geoname service
-        if (config.categories.length > 0) {
-            url += `&concise=${config.categories.join(',')}`;
-        }
-        if (config.officialOnly) {
-            url += '&category=O';
         }
     }
 
@@ -239,7 +237,7 @@ function filterResults(
 /**
  * Runs the query for custom sources
  */
-const runCustomSourceQuery = async (queryPayload: QueryPayload, sources: ICustomSource[]): Promise<void> => {
+const runCustomSourceQuery = async (queryPayload: QueryPayload, sources: Array<CustomSearchSource>): Promise<void> => {
     // TODO change so it returns the result instead of modifying a global?
     const resultsArrays = await Promise.all(sources.map(src => src.onSearch(queryPayload.query)));
     const customResults = resultsArrays.flat();
@@ -266,7 +264,21 @@ const runLocationQuery = async (queryPayload: QueryPayload): Promise<LocationRes
  * Executes a search, collects data from all sources, sorts based on rules.
  * Does not filter the result.
  */
-export async function searchOrchestrator(): Promise<QueryResponse> {}
+export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchStore): Promise<QueryResponse> {
+    // search term
+    // extra sources
+    // search url
+    // sorting config IF we keep that
+    /*
+    - regex the input
+      - needs disabled types (if we still support)
+      - generates a "clean" input, and the regex type we hit (flavour)
+
+
+    */
+
+    const url = gsStore.serviceUrl;
+}
 
 /**
  * Runs the geosearch query to update visible search and the saved results.
@@ -284,6 +296,7 @@ export function runQuery(forceReRun?: boolean): void {
     //      Would let someone just get geosearch stuff without the UI going ham.
 
     // TODO this needs this.$vApp.$pinia param
+    //      probably makes more sense to move this back into the store.
     const gsStore = useGeosearchStore();
 
     // set loading flag to true and turn off when reach return

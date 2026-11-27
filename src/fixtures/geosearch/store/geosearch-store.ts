@@ -211,3 +211,5 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         setMapExtent
     };
 });
+
+export type GeosearchStore = ReturnType<typeof useGeosearchStore>;
