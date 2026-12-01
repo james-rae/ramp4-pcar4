@@ -2,8 +2,8 @@ import { defineStore } from 'pinia';
 import { GeoSearchUI } from './geosearch.feature-old';
 import { computed, ref } from 'vue';
 import type { SearchResultItem, MapExtentFilter, QueryFilters } from '../definitions';
-import type { CategoryInfo, ProvinceInfo } from '../dov-tools';
-import { categoryData, filterValidCategories, provinceData } from '../dov-tools';
+import type { ProvinceInfo } from '../dov-tools';
+import { fsaToProvLookup, provinceData } from '../dov-tools';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
     // NOTE this is just defining the reactive instance of GSUI. The lang gets properly set in .initService()
@@ -11,7 +11,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
     // TODO rename to queryFilters
     const queryParams = ref<QueryFilters>({
-        category: '..',
+        // TODO   add source if we have source filter
         province: '..',
         extent: undefined
     });
@@ -119,7 +119,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     function setProvince(payload: { province?: string; forceReRun?: boolean }): void {
         queryParams.value.province = typeof payload.province === 'undefined' ? '' : payload.province;
         // run query after province filter changes
-        runQuery(payload.forceReRun);
+        runQueryOnUI(payload.forceReRun);
     }
 
     /**
@@ -132,7 +132,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     function setType(payload: { type?: string; forceReRun?: boolean }): void {
         queryParams.value.type = typeof payload.type === 'undefined' ? '' : payload.type;
         // run query after type filter changes
-        runQuery(payload.forceReRun);
+        runQueryOnUI(payload.forceReRun);
     }
 
     /**
@@ -145,7 +145,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         lastSearchVal.value = searchVal.value.replace(/["!*$+?^{}()|[\]\\]/g, '').trim();
         searchVal.value = searchTerm;
         // run query after search term changes
-        runQuery();
+        runQueryOnUI();
     }
 
     // TODO rename to setMapExtentFilter
@@ -171,7 +171,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         }
         queryParams.value.extent = mapExtent.extent;
         // run query after toggling map extent filters
-        runQuery();
+        runQueryOnUI();
     }
 
     /**
@@ -184,7 +184,47 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         // TODO look into how this gets called. If we always set the term and the regex at the same time,
         //      then stop with this atomic setter stuff
 
-        searchRegex.value = makeSearchRegex(searchTerm);
+        searchRegex.value = makeSearchHighlightRegex(searchTerm);
+    }
+
+    /**
+     * Get the province information for a province name
+     * @param provName the name in the active language
+     */
+    function nameToProvince(provName: string): ProvinceInfo {
+        // TODO find where we're actually using this.
+        return provinceData[gsLang.value].find(pvi => pvi.name === provName)!;
+    }
+
+    /**
+     * Get the province information for a province abbreviation
+     * @param provAbbr the prov abbreviation
+     */
+    function abbrToProvince(provAbbr: ProvCode): ProvinceInfo {
+        return provinceData[gsLang.value].find(pvi => pvi.code === provAbbr)!;
+    }
+
+    /**
+     * Get the province information belonging to an FSA
+     * @param fsa three-char FSA
+     */
+    function fsaToProvince(fsa: string): ProvinceInfo {
+        let provCode: ProvCode;
+
+        const fancyFSA = fsa.toUpperCase();
+        const firstLetter = fancyFSA.substring(0, 1);
+        if (firstLetter === 'X') {
+            // NTW & NV share the X. no easy way to derive but there are only 6 so hardcoding.
+            if (fancyFSA === 'X0A' || fancyFSA === 'X0B' || fancyFSA === 'X0C') {
+                provCode = 'NU';
+            } else {
+                provCode = 'NT';
+            }
+        } else {
+            provCode = fsaToProvLookup[firstLetter];
+        }
+
+        return abbrToProvince(provCode);
     }
 
     return {
@@ -203,7 +243,10 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         filteredCategoryList,
         gsLang,
         serviceUrl,
+        abbrToProvince,
+        fsaToProvince,
         initService,
+        nameToProvince,
         setProvince,
         setType,
         setSearchTerm,

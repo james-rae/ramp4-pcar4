@@ -1,6 +1,6 @@
 // Handles the act of searching for stuff
 
-import type { CustomSearchSource, QueryFilters, SearchResultItem } from './definitions';
+import type { CustomSearchSource, FlavourKey, QueryFilters, SearchResultItem, SourceKey } from './definitions';
 import type { GeosearchStore } from './store';
 import to from 'await-to-js';
 import axios from 'redaxios';
@@ -143,7 +143,7 @@ export function lowerNoAccent(val: string): string {
  *
  * @param {string} searchTerm current geosearch search value term
  */
-export function makeSearchRegex(searchTerm: string): string {
+export function makeSearchHighlightRegex(searchTerm: string): string {
     // List of all character accents
     // (NOTE: probably not a comprehensive list, add more as encountered)
     const accentedChars: { [key: string]: string } = {
@@ -199,6 +199,71 @@ export function makeSearchRegex(searchTerm: string): string {
 }
 
 /**
+ * Regexes the raw input search, tries to determin a valid flavour, and makes a cleaned/parsed value
+ * @param searchTerm
+ * @param serviceSources
+ */
+function inspectSearchTerm(
+    searchTerm: string,
+    serviceSources: Array<SourceKey>
+): { flav: FlavourKey; cleanTerm: string; lat: number; lon: number } {
+    let cleanedInput: string;
+    let searchFlav: FlavourKey = 'nme';
+    let resultLat: number = 0;
+    let resultLon: number = 0;
+
+    // TODO want to get rid of the * being appended. new service doesn't care / doesn't like
+    const latLngRegDD =
+        /^[-+]?([1-8]?\d(\.\d+)?|90(\.0+)?)(\s*[,|;\s]\s*)[-+]?(180(\.0+)?|((1[0-7]\d)|([1-9]?\d))(\.\d+)?)[*]$/;
+    const ntsReg = /^\d{2,3}[A-P]/;
+    const fsaReg = /^[ABCEGHJKLMNPRSTVXY]\d[A-Z]/;
+
+    if (latLngRegDD.test(searchTerm) && serviceSources.includes('latlon')) {
+        // Lat/Long search in decimal degrees format
+        searchFlav = 'llg';
+
+        // search inputs have a "*" snuck onto them. the slice chops it off
+        // TODO ideally the slice should go away
+        cleanedInput = searchTerm.slice(0, -1);
+
+        // remove extra spaces and delimiters (the filter). convert string numbers to floaty numbers
+        // this will be [Latitude, Longitude], which is [y, x] so be careful!
+        const coords = cleanedInput
+            .split(/[\s|,|;|]/)
+            .filter(n => !isNaN(n as any) && n !== '')
+            .map(n => parseFloat(n));
+
+        resultLat = coords[0];
+        resultLon = coords[1];
+    } else if (fsaReg.test(searchTerm) && serviceSources.includes('fsa')) {
+        // FSA search (postal area code)
+        searchFlav = 'fsa';
+
+        cleanedInput = searchTerm.substring(0, 3).toUpperCase();
+    } else if (ntsReg.test(searchTerm) && serviceSources.includes('nts')) {
+        // NTS search
+
+        searchFlav = 'nts';
+
+        // NOTE: this padding was in the original code, but written in such a way that it was never used.
+        //       it doesn't seem to care? E.g. 064D and 64D both hit the NTS entry.
+        //       There was an `.equals()` method for comparing two NTS queries, it may have been utilized there.
+        //       The equals method wasn't being used either and got removed.
+        //
+        // front pad 0 if NTS starts with two digits
+        // query = isNaN(parseInt(query[2])) ? '0' + query : query;
+
+        cleanedInput = searchTerm.substring(0, 6).toUpperCase();
+    } else {
+        // just searching on the text input
+
+        cleanedInput = encodeURIComponent(searchTerm.trim());
+    }
+
+    return { flav: searchFlav, cleanTerm: cleanedInput, lat: resultLat, lon: resultLon };
+}
+
+/**
  * Helper function that filters based on query parameters.
  *
  * @param {Boolean} visibleOnly Apply map extent filters
@@ -206,13 +271,13 @@ export function makeSearchRegex(searchTerm: string): string {
  * @param {Array<SearchResultItem>}   data        An array of results from the query
  */
 function filterResults(
-    visibleOnly: boolean,
-    queryParams: QueryFilters,
+    visibleOnly: boolean, // TODO do we need this flag? can we not just use the presence of an extent on the queryParams?
+    searchFilter: QueryFilters,
     data: Array<SearchResultItem>
 ): Array<SearchResultItem> {
-    if (visibleOnly && queryParams.extent) {
+    if (visibleOnly && searchFilter.extent) {
         // ensure bbox boundaries are within the current map extent properties
-        const extent = queryParams.extent!;
+        const extent = searchFilter.extent!;
 
         // TODO this logic only works if the extent is in latlon. validate we're passing in a smart param
         // TODO this logic forces bbox to be entirely in view. supporting partial match makes more sense i think. maybe center point in extent is easy compromise?
@@ -225,12 +290,14 @@ function filterResults(
                 r.bbox[3] >= extent.ymin
         );
     }
-    if (queryParams.province && queryParams.province !== '..') {
+
+    // TODO fix
+    if (searchFilter.province && searchFilter.province !== '..') {
         data = data.filter(r => r.location.province?.name && r.location.province.name === queryParams.province);
     }
-    if (queryParams.category && queryParams.category !== '..') {
-        data = data.filter(r => r.type === queryParams.category);
-    }
+
+    // TODO source filter here
+
     return data;
 }
 
@@ -261,10 +328,14 @@ const runLocationQuery = async (queryPayload: QueryPayload): Promise<LocationRes
 };
 
 /**
- * Executes a search, collects data from all sources, sorts based on rules.
+ * Executes a search, collects data from all valid sources, sorts based on rules.
  * Does not filter the result.
  */
-export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchStore): Promise<QueryResponse> {
+export async function searchOrchestrator(
+    searchTerm: string,
+    gsStore: GeosearchStore,
+    serviceSources: Array<SourceKey>
+): Promise<QueryResponse> {
     // search term
     // extra sources
     // search url
@@ -277,27 +348,29 @@ export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchS
 
     */
 
+    const inspectorResult = inspectSearchTerm(searchTerm, serviceSources);
+
     const url = gsStore.serviceUrl;
 }
 
 /**
- * Runs the geosearch query to update visible search and the saved results.
+ * Runs the geosearch query based on what is on screen, and updates the screen and store as the query runs
  *
- * @function runQuery
  * @param {boolean} forceReRun whether to force the server query (i.e. the typed-in search) to run again
  */
-export function runQuery(forceReRun?: boolean): void {
-    // TODO rename to executeSearch or runSearch or something??
+export function runQueryOnUI(gsStore: GeosearchStore, forceReRun?: boolean): void {
+    // TODO rename to executeSearch or runSearch or something?? and have name reflect that it updates the ui
     // TODO consider having a way to run the query with passed-in parameter values as overrides to the store values.
     //      different approach is have a generalized version of this, then two other methods that call it,
     //      one that collects data from store and makes the param payload, other accepts param payload.
     //      the store-based one could live in the store. have the other one here for API call useage.
     //      Also may want to separate the "search" and the "show in the UI" functionality.
     //      Would let someone just get geosearch stuff without the UI going ham.
-
-    // TODO this needs this.$vApp.$pinia param
-    //      probably makes more sense to move this back into the store.
-    const gsStore = useGeosearchStore();
+    //      Given all that, probably want this:
+    //        a "query payload" with basic filter stuff: term, sources, province, extent
+    //            ^ this is term + QueryFilters object
+    //        then user can direct-make that payload and run it with no ui
+    //        Or this can generate it, then call the same searcher.
 
     // set loading flag to true and turn off when reach return
     gsStore.loadingResults = true;
@@ -312,28 +385,24 @@ export function runQuery(forceReRun?: boolean): void {
     } else {
         // run new query if different search term is entered
         if ((cleanedSearchVal && cleanedSearchVal !== gsStore.lastSearchVal) || forceReRun) {
-            // watch for provinces and types to finish loading
-            const watcher = setInterval(() => {
-                if (GSservice.value.config.provinces.listFetched && GSservice.value.config.types.typesFetched) {
-                    clearInterval(watcher);
-                    GSservice.value.query(`${cleanedSearchVal}*`).then((data: any) => {
-                        gsStore.failedServices = data.failedServs;
-                        // store data for current search term
-                        gsStore.lastSearchVal = cleanedSearchVal;
-                        gsStore.savedResults = data.results;
+            GSservice.value.query(`${cleanedSearchVal}*`).then((data: any) => {
+                // TODO do we need a "this is actually the most recent search" timestamp thing here?
 
-                        // replace old saved results
-                        const filteredData = filterResults(
-                            gsStore.resultsVisible,
-                            //@ts-expect-error TODO: explain why this is needed or remove
-                            gsStore.queryParams,
-                            gsStore.savedResults
-                        );
-                        gsStore.searchResults = filteredData || [];
-                        gsStore.loadingResults = false;
-                    });
-                }
-            }, 250);
+                gsStore.failedServices = data.failedServs;
+                // store data for current search term
+                gsStore.lastSearchVal = cleanedSearchVal;
+                gsStore.savedResults = data.results;
+
+                // replace old saved results
+                const filteredData = filterResults(
+                    gsStore.resultsVisible,
+                    //@ts-expect-error TODO: explain why this is needed or remove
+                    gsStore.queryParams,
+                    gsStore.savedResults
+                );
+                gsStore.searchResults = filteredData || [];
+                gsStore.loadingResults = false;
+            });
         } else {
             // otherwise no new search term so we only need to filter on query param values
             const filteredData = filterResults(
