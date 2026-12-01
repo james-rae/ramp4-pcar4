@@ -13,9 +13,10 @@ export interface IGenericObjectType {
 export type FlavourKey = 'fsa' | 'nts' | 'add' | 'nme' | 'llg';
 
 /**
- * Source of the result. Matches the keys param values on the geolocator api, except for 'cust' and 'ramp' (which are custom source and ramp system result)
+ * Source of the result. Matches the keys param values on the geolocator api, except for 'latlon'.
+ * Note that custom sources can add more keys (happens at runtime, no typecheck)
  */
-export type SourceKey = 'geonames' | 'nominatim' | 'locate' | 'fsa' | 'nts' | 'ramp' | 'cust';
+export type SourceKey = 'geonames' | 'nominatim' | 'locate' | 'fsa' | 'nts' | 'latlon';
 
 /**
  * Config object is used by all query classes.
@@ -189,9 +190,19 @@ export interface QueryResponse {
  * Additional filters for a query
  */
 export interface QueryFilters {
-    category: CategoryCode;
-    province: ProvCode;
-    extent: Extent | undefined;
+    // indicates global ban on sources. act as if they dont exist
+    sources?: Array<SourceKey>;
+
+    /**
+     * Filter a specific source
+     */
+    source?: SourceKey;
+    province?: ProvCode;
+
+    /**
+     * Filter results to this extent.
+     */
+    extent?: Extent;
 }
 
 // TODO smarter to combine this with QueryFilters above? seems this and extent: Extent|undefined serve the same purpose

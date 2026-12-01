@@ -23,6 +23,7 @@
                         }}<span class="font-bold text-blue-600">"{{ cleanedSearchVal }}"</span></span
                     >
                 </div>
+                <!-- The list of results -->
                 <ul
                     class="rv-results-list flex-grow mb-5 border-t border-b border-gray-600 overflow-y-auto"
                     v-focus-list
