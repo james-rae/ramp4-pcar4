@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia';
 import { GeoSearchUI } from './geosearch.feature-old';
 import { computed, ref } from 'vue';
-import type { SearchResultItem, MapExtentFilter, QueryFilters } from '../definitions';
-import type { ProvinceInfo } from '../dov-tools';
+import type { CustomSearchSource, MapExtentFilter, QueryFilters, SearchResultItem, SourceKey } from '../definitions';
+import type { ProvCode, ProvinceInfo } from '../dov-tools';
 import { fsaToProvLookup, provinceData } from '../dov-tools';
+import { lowerNoAccent } from '../search-logic';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
     // NOTE this is just defining the reactive instance of GSUI. The lang gets properly set in .initService()
@@ -55,6 +56,16 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
     const serviceUrl = ref<string>('');
 
+    /**
+     * The server sources we are willing to entertain
+     */
+    const serviceSources = ref<Array<SourceKey>>([]);
+
+    /**
+     * Any registered custom sources
+     */
+    const customSources = ref<Array<CustomSearchSource>>([]);
+
     // TODO ideally we wouldn't need this and could just bind to the reactive instance.$i18n.locale.value
     //      It seems stores are not tied to the instance (maybe?), so doing this for now.
     //      If there is a smart way to link it, do so cuz this is a bit silly
@@ -88,7 +99,12 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     function initService(lang: string, config: any) {
         gsLang.value = lang as 'en' | 'fr';
         // TODO solidify the name, add to schema as optional
+        // TODO add some logic to add the trailing `/` if its missing.
         serviceUrl.value = config.serviceUrl || 'https://geolocator.api.geo.ca/';
+
+        // TODO solidify the name, add to schema as optional
+        // TODO decide what we want as default.  Add OSM?
+        serviceSources.value = config.serviceSources ?? ['latlon', 'fsa', 'nts', 'geonames', 'locate'];
 
         // TODO i dont like this here. should be in some config setup module.
         // TODO make a type for the config??
@@ -104,6 +120,34 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                     });
                 }
             });
+
+            customSources.value = config.customSources.map(src => ({
+                // TODO move this to the config parser, or the API.
+                //      yeah lets have a register source thing on the API.
+                //      our config parser needs to grab the instanced store and scope it for the onSearch.
+                //      nah nah nah lets just do this in the store initService.  we can reference local store things from there.
+
+                ...src,
+                onSearch: async (searchTerm: string): Promise<SearchResultItem[]> => {
+                    const data: Array<any> = (src as any).data ?? [];
+
+                    // the main searcher is encoding the search term for web requests. Since we are now searching plain text, reverse.
+                    const cleanedTerm = decodeURIComponent(lowerNoAccent(searchTerm)).replace('*', '');
+                    return data
+                        .filter(item => item.name.toLowerCase().includes(cleanedTerm))
+                        .map<SearchResultItem>(item => ({
+                            name: item.name,
+                            type: src.catName,
+                            bbox: item.bbox,
+                            flav: 'nme',
+                            location: {
+                                province: this.config.provinces.abbrToProvince(item.prov),
+                                city: item.city
+                            },
+                            order: sortOrder.indexOf(src.code) >= 0 ? sortOrder.indexOf(src.code) : sortOrder.length
+                        }));
+                }
+            }));
         }
 
         GSservice.value = new GeoSearchUI(lang, config);
@@ -241,8 +285,10 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         provinceList,
         categoryList,
         filteredCategoryList,
+        customSources,
         gsLang,
         serviceUrl,
+        serviceSources,
         abbrToProvince,
         fsaToProvince,
         initService,

@@ -84,6 +84,11 @@ export class GeoSearchUI {
         }
         customSources = uConfig?.customSources ?? [];
         customSources = customSources.map(src => ({
+            // TODO move this to the config parser, or the API.
+            //      yeah lets have a register source thing on the API.
+            //      our config parser needs to grab the instanced store and scope it for the onSearch.
+            //      nah nah nah lets just do this in the store initService.  we can reference local store things from there.
+
             ...src,
             onSearch: async (searchTerm: string): Promise<SearchResultItem[]> => {
                 const data: Array<any> = (src as any).data ?? [];
