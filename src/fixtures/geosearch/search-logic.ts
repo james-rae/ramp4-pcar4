@@ -1,6 +1,16 @@
 // Handles the act of searching for stuff
 
-import type { CustomSearchSource, FlavourKey, QueryFilters, SearchResultItem, SourceKey } from './definitions';
+import type {
+    BoundingBox,
+    CustomSearchSource,
+    FlavourKey,
+    GeoLocatorServiceResult,
+    QueryFilters,
+    SearchResultItem,
+    SearchTermMetadata,
+    SourceKey
+} from './definitions';
+import type { ProvinceInfo } from './dov-tools';
 import type { GeosearchStore } from './store';
 import to from 'await-to-js';
 import axios from 'redaxios';
@@ -10,7 +20,8 @@ import axios from 'redaxios';
  * @param url
  * @returns
  */
-export const jsonRequest = async (url: string): Promise<any> => {
+export const jsonRequest = async (url: string): Promise<Array<GeoLocatorServiceResult>> => {
+    // TODO does this not exist multiple times in the codebase? Is there an easy way to reuse? Needs to be non-instance lurking method.
     const [rErr, rRes] = await to(axios.get(url));
 
     if (rErr) {
@@ -24,51 +35,20 @@ export const jsonRequest = async (url: string): Promise<any> => {
 
 /**
  * Generate a search url.
- * Lat / Lon params are ignored if useLocate is true
- *
- * @param queryPayload the query inputs, used to configure the url
- * @param useLocate if true, uses the GeoLocation service (street addresses, FSA, NTS). Otherwise uses the GeoName service (named locations, default)
- * @param lat if provided, does a search based on co-ords instead of name.
- * @param lon if provided, does a search based on co-ords instead of name.
  * @returns the url
  */
-const getUrl = (queryPayload: QueryFilters, useLocate?: boolean, lat?: number, lon?: number): string => {
-    // TODO get rid of useLocate
-    // TODO add source to queryfilters.
-    //      decide how to do that.  we have DOV of the server (locate, nominatim, fsa, nts)
-    //      but we also have our internal "search type" from the regex (FlavourKey)
-    //      latlon needs a format (`lat,lon` or `(lat,lon)`, test it out).  for latlong we can pass in the formatted thing as the search term
-    //      fsa & nts need a keys applied
-    //      address and name are standard now
-    //      make hte choice when we know when this gets called: pre or post regex (prob post)
+function generateSearchUrl(termMetadata: SearchTermMetadata, gsStore: GeosearchStore): string {
+    const baseUrl = gsStore.serviceUrl;
+    const searchFlav = termMetadata.flav;
 
-    // params needed:
-    // lang
-    // base url
-    // search string (pre-formatted)
-    // optional keys array/string
+    const searchTerm: string =
+        searchFlav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.cleanTerm;
 
-    // TODO this needs this.$vApp.$pinia param
-    //      alternately pass in the url.
-    const gsStore = useGeosearchStore();
-    let url = gsStore.serviceUrl;
+    // if FSA or NTS, we only want those results.
+    const fancyKeys = searchFlav === 'fsa' || searchFlav === 'nts' ? searchFlav : gsStore.serviceSources.join(',');
 
-    const config = queryPayload.config;
-    if (useLocate) {
-        // URL for FSA and NFA search
-        url = config.geoLocateUrl + '?q=' + queryPayload.query;
-    } else {
-        if (lat && lon) {
-            // lat long URL
-            url = `${config.geoNameUrl}?lat=${lat}&lon=${lon}&num=${config.maxResults}`;
-        } else {
-            // plain name based search
-            url = `${config.geoNameUrl}?q=${queryPayload.query}&num=${config.maxResults}`;
-        }
-    }
-
-    return url;
-};
+    return baseUrl + '?q=' + searchTerm + '&lang=' + gsStore.gsLang + '&keys=' + fancyKeys;
+}
 
 /**
  * Makes a bbox around a point based lon lat
@@ -78,13 +58,36 @@ const getUrl = (queryPayload: QueryFilters, useLocate?: boolean, lat?: number, l
  * @param expand factor (in degrees) to push out each side
  * @returns four number bbox array
  */
-// TODO revist: is this still needed? What results are using this?
-const fakeBBox = (lon: number, lat: number, expand: number): Array<number> => [
+const fakeBBox = (lon: number, lat: number, expand: number): BoundingBox => [
     lon + expand,
     lat - expand,
     lon - expand,
     lat + expand
 ];
+
+function makeResultObject(
+    name: string,
+    flav: FlavourKey,
+    source: SourceKey,
+    bbox: BoundingBox,
+    category: string,
+    order?: number,
+    minorLoc?: string,
+    majorLoc?: string,
+    prov?: ProvinceInfo
+): SearchResultItem {
+    return {
+        name,
+        category,
+        bbox,
+        flav,
+        source,
+        minorLoc: minorLoc || '',
+        majorLoc: majorLoc || '',
+        province: prov,
+        order: order || 0
+    };
+}
 
 /**
  * Tests a string against a goal string and returns a levenshtein distance number.
@@ -203,10 +206,7 @@ export function makeSearchHighlightRegex(searchTerm: string): string {
  * @param searchTerm
  * @param serviceSources
  */
-function inspectSearchTerm(
-    searchTerm: string,
-    serviceSources: Array<SourceKey>
-): { flav: FlavourKey; cleanTerm: string; lat: number; lon: number } {
+function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>): SearchTermMetadata {
     let cleanedInput: string;
     let searchFlav: FlavourKey = 'nme';
     let resultLat: number = 0;
@@ -255,12 +255,89 @@ function inspectSearchTerm(
 
         cleanedInput = searchTerm.substring(0, 6).toUpperCase();
     } else {
-        // just searching on the text input
+        // just searching on the text input. encode for web
 
         cleanedInput = encodeURIComponent(searchTerm.trim());
     }
 
     return { flav: searchFlav, cleanTerm: cleanedInput, lat: resultLat, lon: resultLon };
+}
+
+function convertGLSRtoSRI(glsr: GeoLocatorServiceResult): SearchResultItem {
+    // names can sometimes have extra locations tacked on.
+    const splitName = glsr.name.split(', ');
+
+    // TODO lookup province object
+
+    // TODO figure out how 'address' flavour will work with new service.
+    //      would this be anything that comes from locate and osm?  revist what this actually does. if a user wants to block addresses they can remove locate service source?
+    //      i think we need a full mapping for flavour.
+    return makeResultObject(
+        splitName[0] || '',
+        'nme',
+        glsr.key,
+        glsr.bbox,
+        glsr.category,
+        0,
+        splitName[1] || '',
+        splitName[2] || '',
+        provhere
+    );
+}
+
+/**
+ * Modifies a results array to sweeten up special items. Things like: add custom priorities, change ugly category names, add fancy custom results
+ *
+ * @param notSpecialResults array of results. Array gets modified!
+ * @param searchMetadata
+ * @param gsStore
+ */
+function makeSpecialResults(
+    notSpecialResults: Array<SearchResultItem>,
+    searchMetadata: SearchTermMetadata,
+    gsStore: GeosearchStore
+): void {
+    const flavourFlav = searchMetadata.flav;
+
+    // if lat/lon case, make a custom result for the lat/lon
+    if (flavourFlav === 'llg') {
+        const fancyLL = makeResultObject(
+            `${searchMetadata.lat},${searchMetadata.lon}`,
+            'llg',
+            'latlon',
+            fakeBBox(searchMetadata.lon, searchMetadata.lat, 0.015),
+            // same string for both langs, nice!
+            'Latitude/Longitude',
+            -1
+        );
+
+        notSpecialResults.push(fancyLL);
+    }
+
+    // update the nts & fsa category names. they are not bilingual and not what we want to display
+    //      fsa will be "Postal Code" (both langs)
+    //      nts will be "NTS Grid 1:250000" (both langs)
+    const en = gsStore.gsLang === 'en';
+    const fsaCat = en ? 'Forward Sortation Area' : `Région De Tri D'Acheminement`;
+    const ntsCat = en ? 'National Topographic System' : 'Système National De Référence Cartographique';
+
+    notSpecialResults.forEach(res => {
+        if (res.source === 'fsa') {
+            res.category = fsaCat;
+
+            if (flavourFlav === 'fsa') {
+                // was an fsa search, prioritize
+                res.order = -1;
+            }
+        } else if (res.source === 'nts') {
+            res.category = ntsCat;
+
+            if (flavourFlav === 'nts') {
+                // was an nts search, prioritize
+                res.order = -1;
+            }
+        }
+    });
 }
 
 /**
@@ -331,11 +408,7 @@ const runLocationQuery = async (queryPayload: QueryPayload): Promise<LocationRes
  * Executes a search, collects data from all valid sources, sorts based on rules.
  * Does not filter the result.
  */
-export async function searchOrchestrator(
-    searchTerm: string,
-    gsStore: GeosearchStore,
-    serviceSources: Array<SourceKey>
-): Promise<QueryResponse> {
+export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchStore): Promise<QueryResponse> {
     // search term
     // extra sources
     // search url
@@ -348,9 +421,24 @@ export async function searchOrchestrator(
 
     */
 
-    const inspectorResult = inspectSearchTerm(searchTerm, serviceSources);
+    // check out our search term
+    const inspectorResult = inspectSearchTerm(searchTerm, gsStore.serviceSources);
 
-    const url = gsStore.serviceUrl;
+    // hit the service
+    const url = generateSearchUrl(inspectorResult, gsStore);
+    const serverResultRaw = await jsonRequest(url);
+
+    const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r));
+
+    // hit any custom sources
+    // use searchTerm, not cleanTerm, since the clean one is web-encoded
+    const customResult = (await Promise.all(gsStore.customSources.map(src => src.onSearch(searchTerm)))).flat();
+
+    const rawTotalResults = serverResult.concat(customResult);
+
+    // insert any fancy results
+    // TODO maybe take in the collated results above, then we can mess with any fsa/nts records in this routine too.
+    makeSpecialResults(rawTotalResults, inspectorResult, gsStore);
 }
 
 /**

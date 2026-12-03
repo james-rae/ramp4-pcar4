@@ -1,5 +1,5 @@
 import type { Extent } from '@/geo/api';
-import type { CategoryCode, ProvCode, ProvinceInfo } from './dov-tools';
+import type { ProvCode, ProvinceInfo } from './dov-tools';
 
 /*
 export interface IGenericObjectType {
@@ -17,6 +17,11 @@ export type FlavourKey = 'fsa' | 'nts' | 'add' | 'nme' | 'llg';
  * Note that custom sources can add more keys (happens at runtime, no typecheck)
  */
 export type SourceKey = 'geonames' | 'nominatim' | 'locate' | 'fsa' | 'nts' | 'latlon';
+
+/**
+ * In latlon.  [lower lon, lower lat, upper lon, upper lat]
+ */
+export type BoundingBox = [number, number, number, number];
 
 /**
  * Config object is used by all query classes.
@@ -56,25 +61,63 @@ export interface INameResponse {
     bbox: number[];
 }
 
-/*
-export interface ITypes {
-    allTypes: IGenericObjectType;
-    validTypes: IGenericObjectType;
-    typesFetched: boolean;
-    filterValidTypes(exclude?: string | string[]): IGenericObjectType;
-}
-    */
+/**
+ * Extra info about a search term (what the user typed)
+ */
+export interface SearchTermMetadata {
+    /**
+     * Genereal flavour of the search term (if it aligns with one of our special categories)
+     */
+    flav: FlavourKey;
 
-/*
-export interface IProvinces {
-    provinceList: Array<IProvinceInfo>;
-    listFetched: boolean;
-    fsaToProvince(fsa: string): IProvinceInfo;
-    codeToProvince(provCode: number): IProvinceInfo;
-    nameToProvince(provName: string): IProvinceInfo;
-    abbrToProvince(provAbbr: string): IProvinceInfo;
+    /**
+     * The term with any text cleanup
+     */
+    cleanTerm: string;
+
+    /**
+     * The lat of search term as a number, if the term was a lat/lon.  Zero otherwise.
+     */
+    lat: number;
+
+    /**
+     * The lon of search term as a number, if the term was a lat/lon.  Zero otherwise.
+     */
+    lon: number;
 }
-*/
+
+/**
+ * This is the NrCan / Geogratis service named "geolocator", not the geolocator thing on the browser that doxxes your location.
+ */
+export interface GeoLocatorServiceResult {
+    key: SourceKey;
+
+    /**
+     * This can be a comma delimited thing of "Name, Near Location, Larger Location"
+     */
+    name: string;
+
+    /**
+     * Full name, in language of request
+     */
+    province: string;
+
+    /**
+     * In language of request, can be blank
+     */
+    category: string;
+
+    lat: number;
+
+    lon: number;
+
+    bbox: [number, number, number, number];
+
+    /**
+     * Not using these, they seem to vary wildly based on the key of the record
+     */
+    tag: Array<string>;
+}
 
 /**
  * Custom geosearch search source structure
@@ -132,7 +175,7 @@ export interface SearchResultItem {
     /**
      * Bounding box to zoom to, in Latlon
      */
-    bbox: [number, number, number, number];
+    bbox: BoundingBox;
 
     /**
      * What the source of this entry was
