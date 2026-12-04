@@ -65,7 +65,10 @@ const fakeBBox = (lon: number, lat: number, expand: number): BoundingBox => [
     lat + expand
 ];
 
-function makeResultObject(
+/**
+ * Create a Search Result Item
+ */
+export function makeSRI(
     name: string,
     flav: FlavourKey,
     source: SourceKey,
@@ -263,12 +266,23 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
     return { flav: searchFlav, cleanTerm: cleanedInput, lat: resultLat, lon: resultLon };
 }
 
-function convertGLSRtoSRI(glsr: GeoLocatorServiceResult): SearchResultItem {
+function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore): SearchResultItem {
     // names can sometimes have extra locations tacked on.
     // TODO might need to parse the weird unicode stuff out of the original name
+    //      it might work on its own (browser will auto-parse)
+    //      if we need to do it manually, looks like .normalize("NFD") is the call
     const splitName = glsr.name.split(', ');
 
-    // TODO lookup province object
+    // TODO consider if we want to remove the redundant words from addresses.
+    //      e.g. turn "City Of Kingston" into "Kingston".
+    //      Might want to apply this in the flavour/key block below, as we only want to do this on certain result types.
+    //      Alternately, make the targeting more specific:  'City Of ', 'Township Of ', 'Municipality Of '
+    //      + french versions, possibly there are more?
+    // city.split(' Of ').pop(),
+
+    // TODO sometimes the 3rd name is a province, which we don't want. Have code to hunt and reduce to empty string?
+    //      it can also happen in the 2nd name in certain records.
+    // TODO we also see some weird results like "Manitoba (Town)", where its combining the province and the category
 
     let resFlav: FlavourKey = 'nme';
     const srvKey = glsr.key;
@@ -278,10 +292,12 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult): SearchResultItem {
         resFlav = 'nts';
     } else {
         // TODO figure out how 'address' flavour will work with new service.
-        //      would this be anything that comes from locate and osm?  revist what this actually does. if a user wants to block addresses they can remove locate service source?
+        //      would this be anything that comes from locate and osm?  if a user wants to block addresses they can remove locate service source?
+        //      looking at old version, all it really did was change the category name to `Street Address` / `Adresse Municipale`
+        //      there was also filtering out anything from locate that was not a Street. This will now be considered in filterResults()
     }
 
-    return makeResultObject(
+    return makeSRI(
         splitName[0] || '',
         resFlav,
         glsr.key,
@@ -290,7 +306,7 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult): SearchResultItem {
         0,
         splitName[1] || '',
         splitName[2] || '',
-        provhere
+        gsStore.nameToProvince(glsr.province)
     );
 }
 
@@ -310,7 +326,7 @@ function makeSpecialResults(
 
     // if lat/lon case, make a custom result for the lat/lon
     if (flavourFlav === 'llg') {
-        const fancyLL = makeResultObject(
+        const fancyLL = makeSRI(
             `${searchMetadata.lat},${searchMetadata.lon}`,
             'llg',
             'latlon',
@@ -417,7 +433,7 @@ export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchS
     const url = generateSearchUrl(inspectorResult, gsStore);
     const serverResultRaw = await jsonRequest(url);
 
-    const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r));
+    const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r, gsStore));
 
     // TODO consider the "fsa special service lookup" here. Check if FSA mode and special service is configured.
     //      alternately, if we think the new service has good enough bbox for fsa, can sunset that lookup
