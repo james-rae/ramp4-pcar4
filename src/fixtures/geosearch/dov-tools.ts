@@ -86,11 +86,35 @@ export const fsaToProvLookup: { [key: string]: ProvCode } = {
     // fsaToProvince() is now handling X in a custom manner
 };
 
+/**
+ * Source of the result. Matches the keys param values on the geolocator api, except for 'latlon'.
+ * Note that custom sources can add more keys (happens at runtime, no typecheck)
+ */
+const sourceKeys = ['geonames', 'nominatim', 'locate', 'fsa', 'nts', 'latlon'] as const;
+
+export type SourceKey = (typeof sourceKeys)[number];
+
+const sourceEn = ['Geographical Names', 'OpenStreetMap', 'NRCan Geolocation', 'FSA', 'NTS', 'Lat/Lon'];
+
+const sourceFr = ['Noms géographiques', 'OpenStreetMap', 'RNCan géolocalisation', 'RTA', 'SNRC', 'Lat/Lon'];
+
 export interface ProvinceInfo {
     /**
      * code string
      */
     code: ProvCode;
+
+    /**
+     * Full name
+     */
+    name: string;
+}
+
+export interface SourceInfo {
+    /**
+     * code string (key)
+     */
+    code: SourceKey;
 
     /**
      * Full name
@@ -118,4 +142,9 @@ function langPairMaker<T>(abbrArray: ReadonlyArray<T>, nameArray: Array<string>)
 export const provinceData: LangLookup<Array<ProvinceInfo>> = {
     en: langPairMaker(provCodes, provEn),
     fr: langPairMaker(provCodes, provFr)
+};
+
+export const sourceNameData: LangLookup<Array<SourceInfo>> = {
+    en: langPairMaker(sourceKeys, sourceEn),
+    fr: langPairMaker(sourceKeys, sourceFr)
 };

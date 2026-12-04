@@ -2,15 +2,13 @@
 
 import type {
     BoundingBox,
-    CustomSearchSource,
     FlavourKey,
     GeoLocatorServiceResult,
     QueryFilters,
     SearchResultItem,
-    SearchTermMetadata,
-    SourceKey
+    SearchTermMetadata
 } from './definitions';
-import type { ProvinceInfo } from './dov-tools';
+import type { ProvinceInfo, SourceKey } from './dov-tools';
 import type { GeosearchStore } from './store';
 import to from 'await-to-js';
 import axios from 'redaxios';
@@ -432,6 +430,9 @@ export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchS
     // hit the service
     const url = generateSearchUrl(inspectorResult, gsStore);
     const serverResultRaw = await jsonRequest(url);
+
+    // TODO since the service seems to be flakey on returning sources not in the keys param, may need a redundant
+    //      filter here to ensure they get stripped out
 
     const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r, gsStore));
 

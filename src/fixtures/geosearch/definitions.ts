@@ -1,5 +1,5 @@
 import type { Extent } from '@/geo/api';
-import type { ProvCode, ProvinceInfo } from './dov-tools';
+import type { ProvCode, ProvinceInfo, SourceKey } from './dov-tools';
 
 /*
 export interface IGenericObjectType {
@@ -11,12 +11,6 @@ export interface IGenericObjectType {
  * FSA / NTS / Address / Name / LatLon
  */
 export type FlavourKey = 'fsa' | 'nts' | 'add' | 'nme' | 'llg';
-
-/**
- * Source of the result. Matches the keys param values on the geolocator api, except for 'latlon'.
- * Note that custom sources can add more keys (happens at runtime, no typecheck)
- */
-export type SourceKey = 'geonames' | 'nominatim' | 'locate' | 'fsa' | 'nts' | 'latlon';
 
 /**
  * In latlon.  [lower lon, lower lat, upper lon, upper lat]
