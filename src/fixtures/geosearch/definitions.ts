@@ -111,7 +111,7 @@ export interface GeoLocatorServiceResult {
 
     lon: number;
 
-    bbox: [number, number, number, number];
+    bbox: BoundingBox | null;
 
     /**
      * Not using these, they seem to vary wildly based on the key of the record
@@ -218,6 +218,8 @@ export interface QueryResponse {
     /**
      * Error messages
      */
+    // TODO does this make sense anymore? There is but one service now. Just have a single string? Just have a boolean for success?
+    //      would there be any other message other than "server dead"?
     failedServs: Array<string>;
 
     /**

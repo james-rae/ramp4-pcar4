@@ -265,18 +265,27 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
 
 function convertGLSRtoSRI(glsr: GeoLocatorServiceResult): SearchResultItem {
     // names can sometimes have extra locations tacked on.
+    // TODO might need to parse the weird unicode stuff out of the original name
     const splitName = glsr.name.split(', ');
 
     // TODO lookup province object
 
-    // TODO figure out how 'address' flavour will work with new service.
-    //      would this be anything that comes from locate and osm?  revist what this actually does. if a user wants to block addresses they can remove locate service source?
-    //      i think we need a full mapping for flavour.
+    let resFlav: FlavourKey = 'nme';
+    const srvKey = glsr.key;
+    if (srvKey === 'fsa') {
+        resFlav = 'fsa';
+    } else if (srvKey === 'nts') {
+        resFlav = 'nts';
+    } else {
+        // TODO figure out how 'address' flavour will work with new service.
+        //      would this be anything that comes from locate and osm?  revist what this actually does. if a user wants to block addresses they can remove locate service source?
+    }
+
     return makeResultObject(
         splitName[0] || '',
-        'nme',
+        resFlav,
         glsr.key,
-        glsr.bbox,
+        glsr.bbox || fakeBBox(glsr.lon, glsr.lat, 0.02),
         glsr.category,
         0,
         splitName[1] || '',
@@ -373,36 +382,16 @@ function filterResults(
         data = data.filter(r => r.location.province?.name && r.location.province.name === queryParams.province);
     }
 
+    // TODO address filter
+    //      not sure how we want to proceed with new service
+    //      if going by old rules, we would remove any records where source = 'locate' and category != 'Street' or 'Rue'
+    //      maybe make this a flag??
+    //      suggest for now having all records, see how polluted the results get
+
     // TODO source filter here
 
     return data;
 }
-
-/**
- * Runs the query for custom sources
- */
-const runCustomSourceQuery = async (queryPayload: QueryPayload, sources: Array<CustomSearchSource>): Promise<void> => {
-    // TODO change so it returns the result instead of modifying a global?
-    const resultsArrays = await Promise.all(sources.map(src => src.onSearch(queryPayload.query)));
-    const customResults = resultsArrays.flat();
-    queryPayload.addResult(customResults);
-};
-
-/**
- * Runs the query parameters against the location service (addresses, FSA, NTS), resolves with results
- */
-const runLocationQuery = async (queryPayload: QueryPayload): Promise<LocationResponseList> => {
-    // TODO I suspect this dies and the general query thing just inspects the payload, applies keys. addresses will just be automatic now.
-    const [rErr, rRes] = await to(jsonRequest(getUrl(queryPayload, true)) as Promise<LocationResponseList>);
-
-    if (rErr) {
-        console.error('Geolocation service failed');
-        queryPayload.failedServs.push('geolocation');
-        return [];
-    } else {
-        return rRes;
-    }
-};
 
 /**
  * Executes a search, collects data from all valid sources, sorts based on rules.
@@ -429,6 +418,9 @@ export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchS
     const serverResultRaw = await jsonRequest(url);
 
     const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r));
+
+    // TODO consider the "fsa special service lookup" here. Check if FSA mode and special service is configured.
+    //      alternately, if we think the new service has good enough bbox for fsa, can sunset that lookup
 
     // hit any custom sources
     // use searchTerm, not cleanTerm, since the clean one is web-encoded
