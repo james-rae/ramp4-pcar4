@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia';
 import { GeoSearchUI } from './geosearch.feature-old';
 import { computed, ref } from 'vue';
-import type { CustomSearchSource, MapExtentFilter, QueryFilters, SearchResultItem, SourceKey } from '../definitions';
-import type { ProvCode, ProvinceInfo } from '../dov-tools';
-import { fsaToProvLookup, provinceData } from '../dov-tools';
+import type { CustomSearchSource, MapExtentFilter, QueryFilters, SearchResultItem } from '../definitions';
+import type { ProvCode, ProvinceInfo, SourceKey } from '../dov-tools';
+import { fsaToProvLookup, provinceData, sourceNameData } from '../dov-tools';
 import { lowerNoAccent, makeSRI } from '../search-logic';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
