@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import type { CustomSearchSource, MapExtentFilter, QueryFilters, SearchResultItem, SourceKey } from '../definitions';
 import type { ProvCode, ProvinceInfo } from '../dov-tools';
 import { fsaToProvLookup, provinceData } from '../dov-tools';
-import { lowerNoAccent } from '../search-logic';
+import { lowerNoAccent, makeSRI } from '../search-logic';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
     // NOTE this is just defining the reactive instance of GSUI. The lang gets properly set in .initService()
@@ -111,6 +111,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         if (config?.customSources?.length) {
             // for every custom source category, check if we have that category registered for
             // the current language. if not, add it to our list.
+            // TODO this changes. we no longer have category list, but will prob have some kind of Source list for source filter
             const catDataLangList = categoryData[gsLang.value];
             config.customSources.forEach((src: any) => {
                 if (!catDataLangList.some(t => t.code === src.code)) {
@@ -121,33 +122,40 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                 }
             });
 
-            customSources.value = config.customSources.map(src => ({
-                // TODO move this to the config parser, or the API.
-                //      yeah lets have a register source thing on the API.
-                //      our config parser needs to grab the instanced store and scope it for the onSearch.
-                //      nah nah nah lets just do this in the store initService.  we can reference local store things from there.
-
-                ...src,
-                onSearch: async (searchTerm: string): Promise<SearchResultItem[]> => {
-                    const data: Array<any> = (src as any).data ?? [];
-
-                    // the main searcher is encoding the search term for web requests. Since we are now searching plain text, reverse.
-                    const cleanedTerm = decodeURIComponent(lowerNoAccent(searchTerm)).replace('*', '');
-                    return data
-                        .filter(item => item.name.toLowerCase().includes(cleanedTerm))
-                        .map<SearchResultItem>(item => ({
-                            name: item.name,
-                            type: src.catName,
-                            bbox: item.bbox,
-                            flav: 'nme',
-                            location: {
-                                province: this.config.provinces.abbrToProvince(item.prov),
-                                city: item.city
-                            },
-                            order: sortOrder.indexOf(src.code) >= 0 ? sortOrder.indexOf(src.code) : sortOrder.length
-                        }));
+            customSources.value = config.customSources.map(src => {
+                if (!Array.isArray(src.data)) {
+                    src.data = [];
                 }
-            }));
+
+                src.data.forEach(x => {
+                    x.cleanName = lowerNoAccent(x.name);
+                });
+
+                return {
+                    ...src,
+                    onSearch: async (searchTerm: string): Promise<SearchResultItem[]> => {
+                        const data: Array<any> = src.data;
+
+                        const cleanedTerm = lowerNoAccent(searchTerm).replace('*', '');
+                        return data
+                            .filter(item => item.cleanName.includes(cleanedTerm))
+                            .map<SearchResultItem>(item =>
+                                makeSRI(
+                                    item.name,
+                                    'nme',
+                                    // TODO wire in a source name in the source metadata. then have catName as fallback if missing
+                                    src.catName,
+                                    item.bbox,
+                                    src.catName,
+                                    0,
+                                    item.city,
+                                    '',
+                                    abbrToProvince(item.prov)
+                                )
+                            );
+                    }
+                };
+            });
         }
 
         GSservice.value = new GeoSearchUI(lang, config);
@@ -236,7 +244,6 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      * @param provName the name in the active language
      */
     function nameToProvince(provName: string): ProvinceInfo {
-        // TODO find where we're actually using this.
         return provinceData[gsLang.value].find(pvi => pvi.name === provName)!;
     }
 
