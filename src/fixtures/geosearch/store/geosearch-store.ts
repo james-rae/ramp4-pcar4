@@ -1,8 +1,14 @@
 import { defineStore } from 'pinia';
 import { GeoSearchUI } from './geosearch.feature-old';
 import { computed, ref } from 'vue';
-import type { CustomSearchSource, MapExtentFilter, QueryFilters, SearchResultItem } from '../definitions';
-import type { ProvCode, ProvinceInfo, SourceKey } from '../dov-tools';
+import type {
+    CustomSearchSource,
+    GeoSearchConfig,
+    MapExtentFilter,
+    QueryFilters,
+    SearchResultItem
+} from '../definitions';
+import type { ProvCode, ProvinceInfo, SourceInfo, SourceKey } from '../dov-tools';
 import { fsaToProvLookup, provinceData, sourceNameData } from '../dov-tools';
 import { lowerNoAccent, makeSRI } from '../search-logic';
 
@@ -57,7 +63,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     const serviceUrl = ref<string>('');
 
     /**
-     * The server sources we are willing to entertain
+     * The server sources we are willing to entertain. Custom source keys should not enter into this list
      */
     const serviceSources = ref<Array<SourceKey>>([]);
 
@@ -74,29 +80,35 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      */
     const gsLang = ref<'en' | 'fr'>('en');
 
-    const sortyMcGhee = (itemA: ProvinceInfo | CategoryInfo, itemB: ProvinceInfo | CategoryInfo): number =>
+    const sortyMcGhee = (itemA: ProvinceInfo | SourceInfo, itemB: ProvinceInfo | SourceInfo): number =>
         itemA.name.localeCompare(itemB.name, undefined, { sensitivity: 'case' });
 
     /**
-     * Returns the list of province abbr/name objects in the active language, sorted by name
+     * Returns the list of province code/name objects in the active language, sorted by name
      */
     const provinceList = computed<Array<ProvinceInfo>>(() => provinceData[gsLang.value].toSorted(sortyMcGhee));
 
     /**
-     * Returns the list of category abbr/name objects in the active language, sorted by name
+     * Returns the list of valid sources code/name objects in the active language, sorted by name
      */
-    const categoryList = computed<Array<CategoryInfo>>(() => categoryData[gsLang.value].toSorted(sortyMcGhee));
+    const sourceList = computed<Array<SourceInfo>>(() =>
+        sourceNameData[gsLang.value]
+            .filter(s => serviceSources.value.includes(s.code))
+            .concat(
+                customSources.value.map(cs => {
+                    const bestName = cs.sourceName || cs.catName;
+                    return { code: bestName, name: bestName } as SourceInfo;
+                })
+            )
+            .toSorted(sortyMcGhee)
+    );
 
     /**
-     * Returns the list of category abbr/name objects in the active language, sorted by name, with banned categories
-     * stripped.
+     * Sets up things with a new config / new language
+     * @param lang
+     * @param config
      */
-    // TODO if we implement filtered/excluded categories, add in the exclude parameter.
-    //      prob best way is to make it a reactive array here, initialize in initService(), then pass in here.
-    //      if we drop the filtering, this can be deleted
-    const filteredCategoryList = computed<Array<CategoryInfo>>(() => filterValidCategories(categoryList.value));
-
-    function initService(lang: string, config: any) {
+    function initService(lang: string, config: GeoSearchConfig = {}) {
         gsLang.value = lang as 'en' | 'fr';
         // TODO solidify the name, add to schema as optional
         // TODO add some logic to add the trailing `/` if its missing.
@@ -104,51 +116,41 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
         // TODO solidify the name, add to schema as optional
         // TODO decide what we want as default.  Add OSM?
-        serviceSources.value = config.serviceSources ?? ['latlon', 'fsa', 'nts', 'geonames', 'locate'];
+        serviceSources.value = config.settings?.serviceSources ?? ['latlon', 'fsa', 'nts', 'geonames', 'locate'];
 
-        // TODO i dont like this here. should be in some config setup module.
-        // TODO make a type for the config??
-        if (config?.customSources?.length) {
-            // for every custom source category, check if we have that category registered for
-            // the current language. if not, add it to our list.
-            // TODO this changes. we no longer have category list, but will prob have some kind of Source list for source filter
-            const catDataLangList = categoryData[gsLang.value];
-            config.customSources.forEach((src: any) => {
-                if (!catDataLangList.some(t => t.code === src.code)) {
-                    catDataLangList.push({
-                        code: src.code,
-                        name: src.catName
-                    });
-                }
-            });
-
+        if (config.customSources?.length) {
             customSources.value = config.customSources.map(src => {
                 if (!Array.isArray(src.data)) {
                     src.data = [];
                 }
 
-                src.data.forEach(x => {
-                    x.cleanName = lowerNoAccent(x.name);
+                src.data.forEach(d => {
+                    d.cleanName = lowerNoAccent(d.name);
                 });
+
+                // IDEA: would it be faster to pre-compute all the SearchResultItems once?
+                //       they don't have a "cleanName" so would need to sneak around that.
+                //       but otherwise would save us generating these objects every search.
+                //       would keep larger objects in memory tho, especially if only a few
+                //       things ever get searched.
+                //       The province lookup is the only non-basic call in the object construction
 
                 return {
                     ...src,
                     onSearch: async (searchTerm: string): Promise<SearchResultItem[]> => {
-                        const data: Array<any> = src.data;
-
                         const cleanedTerm = lowerNoAccent(searchTerm).replace('*', '');
-                        return data
-                            .filter(item => item.cleanName.includes(cleanedTerm))
+                        return src.data
+                            .filter(item => item.cleanName!.includes(cleanedTerm))
                             .map<SearchResultItem>(item =>
                                 makeSRI(
                                     item.name,
                                     'nme',
-                                    // TODO wire in a source name in the source metadata. then have catName as fallback if missing
-                                    src.catName,
+                                    // cheating. we can't know 3rd party sources at compile time so force the "its a key"
+                                    src.sourceName as SourceKey,
                                     item.bbox,
                                     src.catName,
                                     0,
-                                    item.city,
+                                    '',
                                     '',
                                     abbrToProvince(item.prov)
                                 )
@@ -290,8 +292,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         loadingResults,
         failedServices,
         provinceList,
-        categoryList,
-        filteredCategoryList,
+        sourceList,
         customSources,
         gsLang,
         serviceUrl,

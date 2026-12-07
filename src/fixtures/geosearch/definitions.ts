@@ -1,12 +1,6 @@
 import type { Extent } from '@/geo/api';
 import type { ProvCode, ProvinceInfo, SourceKey } from './dov-tools';
 
-/*
-export interface IGenericObjectType {
-    [key: string]: string;
-}
-*/
-
 /**
  * FSA / NTS / Address / Name / LatLon
  */
@@ -16,44 +10,6 @@ export type FlavourKey = 'fsa' | 'nts' | 'add' | 'nme' | 'llg';
  * In latlon.  [lower lon, lower lat, upper lon, upper lat]
  */
 export type BoundingBox = [number, number, number, number];
-
-/**
- * Config object is used by all query classes.
- * this is a flattened version from the actual RAMP config. Easier to bind to.
- */
-export interface IGeosearchConfig {
-    // TODO nuke this
-
-    // geoNameUrl: string;
-    // geoLocateUrl: string;
-    fsaUrl: string;
-    categories: string[];
-    /**
-     * These are concise codes in a priority order. Anything not in the list will come after codes in the list.
-     * If empty list, the levenshtein sort is used.
-     */
-    sortOrder: string[];
-    disabledSearchTypes: string[];
-    maxResults: number;
-    //  officialOnly: boolean;  dead
-    // language: string;  from the store
-    //  types: ITypes;  from the store, dov-tools
-    // provinces: IProvinces;  from the store, dov-tools
-    customSources: CustomSearchSource[];
-}
-
-/**
- * Individual record from the geoname service
- */
-export interface INameResponse {
-    name: string;
-    location: string;
-    province: { code: string };
-    concise: { code: string };
-    latitude: number;
-    longitude: number;
-    bbox: number[];
-}
 
 /**
  * Extra info about a search term (what the user typed)
@@ -113,6 +69,19 @@ export interface GeoLocatorServiceResult {
     tag: Array<string>;
 }
 
+export interface CustomSearchData {
+    name: string;
+
+    bbox: BoundingBox;
+
+    prov: ProvCode;
+
+    /**
+     * Used internally to speed up searching. Not supplied on the config.
+     */
+    cleanName?: string;
+}
+
 /**
  * Custom geosearch search source structure
  *
@@ -123,29 +92,34 @@ export interface GeoLocatorServiceResult {
  */
 
 export interface CustomSearchSource {
+    /**
+     * Technically obsolete
+     * TODO delete?
+     */
     code: string;
+
+    /**
+     * Category name
+     */
     catName: string;
+
+    /**
+     * code to identify this source (should be same across langs, can be shared across multiple custom sources)
+     */
+    sourceCode: string; // TODO i dont think we need this anymore
+
+    /**
+     * visible name of this source. Will use category name if missing
+     */
+    sourceName: string;
+
+    /**
+     * Searchable data
+     */
+    data: Array<CustomSearchData>;
+
     onSearch: (term: string) => Promise<SearchResultItem[]>;
 }
-
-/**
- * Query result object from geoname service
- */
-export interface IRawNameResult {
-    items: INameResponse[];
-}
-
-/**
- * Individual record from the geolocation service
- */
-export interface ILocationResponse {
-    title: string;
-    type?: string;
-    bbox?: number[];
-    geometry: { coordinates: number[] };
-}
-
-export type LocationResponseList = ILocationResponse[];
 
 /**
  * used for injecting the desired code in the fsa query url
@@ -257,4 +231,33 @@ export interface MapExtentFilter {
      * If we are filtering against what is visible on the map
      */
     visible: boolean;
+}
+
+export interface GeoSearchConfig {
+    /**
+     * Url override
+     */
+    serviceUrl?: string;
+
+    /**
+     * Custom search sources
+     */
+    customSources?: Array<CustomSearchSource>;
+
+    // TODO still support?
+    fsaBoundaries?: { serviceUrl: string; keyField: string };
+
+    settings?: {
+        /**
+         * Restrict sources from the server.
+         */
+        serviceSources?: Array<SourceKey>;
+
+        /**
+         * Prioritized sort order of categories. Needs to be the name, not old codes.
+         * Things not in the list will come after things in the list.
+         * If monolingual config, put both languages in zippered order.  ["Lake", "Lac", "Road", "Rue"]
+         */
+        sortOrder: Array<string>;
+    };
 }
