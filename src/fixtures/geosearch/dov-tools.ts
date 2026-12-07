@@ -90,13 +90,13 @@ export const fsaToProvLookup: { [key: string]: ProvCode } = {
  * Source of the result. Matches the keys param values on the geolocator api, except for 'latlon'.
  * Note that custom sources can add more keys (happens at runtime, no typecheck)
  */
-const sourceKeys = ['geonames', 'nominatim', 'locate', 'fsa', 'nts', 'latlon'] as const;
+const sourceKeys = ['..', 'geonames', 'nominatim', 'locate', 'fsa', 'nts', 'latlon'] as const;
 
 export type SourceKey = (typeof sourceKeys)[number];
 
-const sourceEn = ['Geographical Names', 'OpenStreetMap', 'NRCan Geolocation', 'FSA', 'NTS', 'Lat/Lon'];
+const sourceEn = ['...', 'Geographical Names', 'OpenStreetMap', 'NRCan Geolocation', 'FSA', 'NTS', 'Lat/Lon'];
 
-const sourceFr = ['Noms géographiques', 'OpenStreetMap', 'RNCan géolocalisation', 'RTA', 'SNRC', 'Lat/Lon'];
+const sourceFr = ['...', 'Noms géographiques', 'OpenStreetMap', 'RNCan géolocalisation', 'RTA', 'SNRC', 'Lat/Lon'];
 
 export interface ProvinceInfo {
     /**

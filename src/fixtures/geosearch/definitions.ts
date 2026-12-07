@@ -172,12 +172,17 @@ export interface SearchResultItem {
     province?: ProvinceInfo;
 
     /**
+     * RAMP order. Major buckets of sorting (special results, config category sort)
      * Lower number appears higher in the list
      */
-    order: number;
-}
+    rOrder: number;
 
-export type SearchResultList = Array<SearchResultItem>;
+    /**
+     * Levenshtein order. Dictates order within a RAMP order bucket.
+     * Lower number appears higher in the list
+     */
+    lOrder: number;
+}
 
 /**
  * Result collection of stuff
@@ -193,7 +198,7 @@ export interface QueryResponse {
     /**
      * Results list
      */
-    results: SearchResultList;
+    results: Array<SearchResultItem>;
 
     // TODO possibly add:
     // - the pattern regex result?? nah prob not, its ui only thing

@@ -14,7 +14,7 @@ import { lowerNoAccent, makeSRI } from '../search-logic';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
     // NOTE this is just defining the reactive instance of GSUI. The lang gets properly set in .initService()
-    const GSservice = ref<GeoSearchUI>(new GeoSearchUI('en', undefined));
+    // const GSservice = ref<GeoSearchUI>(new GeoSearchUI('en', undefined));
 
     // TODO rename to queryFilters
     const queryParams = ref<QueryFilters>({
@@ -58,6 +58,8 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      * When true, shows the loading indicator
      */
     const loadingResults = ref<boolean>(false);
+
+    // TODO revist this, since we only have one service now
     const failedServices = ref<Array<string>>([]);
 
     const serviceUrl = ref<string>('');
@@ -66,6 +68,11 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      * The server sources we are willing to entertain. Custom source keys should not enter into this list
      */
     const serviceSources = ref<Array<SourceKey>>([]);
+
+    /**
+     * Allows a custom prioritization of results based on the category value. Uses the visible term.
+     */
+    const categorySort = ref<Array<string>>([]);
 
     /**
      * Any registered custom sources
@@ -118,6 +125,8 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         // TODO decide what we want as default.  Add OSM?
         serviceSources.value = config.settings?.serviceSources ?? ['latlon', 'fsa', 'nts', 'geonames', 'locate'];
 
+        categorySort.value = config.settings?.sortOrder ?? [];
+
         if (config.customSources?.length) {
             customSources.value = config.customSources.map(src => {
                 if (!Array.isArray(src.data)) {
@@ -159,8 +168,6 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                 };
             });
         }
-
-        GSservice.value = new GeoSearchUI(lang, config);
     }
 
     /**
@@ -281,7 +288,6 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     }
 
     return {
-        GSservice,
         queryParams,
         resultsVisible,
         searchVal,
@@ -294,6 +300,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         provinceList,
         sourceList,
         customSources,
+        categorySort,
         gsLang,
         serviceUrl,
         serviceSources,

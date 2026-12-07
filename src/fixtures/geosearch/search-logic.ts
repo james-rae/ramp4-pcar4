@@ -5,6 +5,7 @@ import type {
     FlavourKey,
     GeoLocatorServiceResult,
     QueryFilters,
+    QueryResponse,
     SearchResultItem,
     SearchTermMetadata
 } from './definitions';
@@ -35,7 +36,11 @@ export const jsonRequest = async (url: string): Promise<Array<GeoLocatorServiceR
  * Generate a search url.
  * @returns the url
  */
-function generateSearchUrl(termMetadata: SearchTermMetadata, gsStore: GeosearchStore): string {
+function generateSearchUrl(
+    termMetadata: SearchTermMetadata,
+    gsStore: GeosearchStore,
+    sourceOverride?: Array<SourceKey>
+): string {
     const baseUrl = gsStore.serviceUrl;
     const searchFlav = termMetadata.flav;
 
@@ -43,7 +48,10 @@ function generateSearchUrl(termMetadata: SearchTermMetadata, gsStore: GeosearchS
         searchFlav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.cleanTerm;
 
     // if FSA or NTS, we only want those results.
-    const fancyKeys = searchFlav === 'fsa' || searchFlav === 'nts' ? searchFlav : gsStore.serviceSources.join(',');
+    const fancyKeys =
+        searchFlav === 'fsa' || searchFlav === 'nts'
+            ? searchFlav
+            : (sourceOverride ?? gsStore.serviceSources).join(',');
 
     return baseUrl + '?q=' + searchTerm + '&lang=' + gsStore.gsLang + '&keys=' + fancyKeys;
 }
@@ -57,9 +65,9 @@ function generateSearchUrl(termMetadata: SearchTermMetadata, gsStore: GeosearchS
  * @returns four number bbox array
  */
 const fakeBBox = (lon: number, lat: number, expand: number): BoundingBox => [
-    lon + expand,
-    lat - expand,
     lon - expand,
+    lat - expand,
+    lon + expand,
     lat + expand
 ];
 
@@ -72,7 +80,7 @@ export function makeSRI(
     source: SourceKey,
     bbox: BoundingBox,
     category: string,
-    order?: number,
+    rampOrder?: number,
     minorLoc?: string,
     majorLoc?: string,
     prov?: ProvinceInfo
@@ -86,7 +94,8 @@ export function makeSRI(
         minorLoc: minorLoc || '',
         majorLoc: majorLoc || '',
         province: prov,
-        order: order || 0
+        rOrder: rampOrder || 0,
+        lOrder: 0
     };
 }
 
@@ -94,14 +103,13 @@ export function makeSRI(
  * Tests a string against a goal string and returns a levenshtein distance number.
  * The lower the number, the better the match.
  *
- * @param goalText gold standard text we are comparing against
+ * @param goalText gold standard text we are comparing against. should be provided lowercased
  * @param testText text to evaluate against the goal
  * @returns a weight number
  */
 function levenshteinDistance(goalText: string, testText: string): number {
     // sanitize strings
     testText = testText.toLowerCase().trim();
-    goalText = decodeURI(goalText.toLowerCase().replace('*', ''));
 
     /* Use a modified levenshtein distance algorithm to compute the 'distance' between the query and the result.
          The distance is computed by assessing each letter where:
@@ -123,6 +131,59 @@ function levenshteinDistance(goalText: string, testText: string): number {
         }
     }
     return levDistance[testText.length][goalText.length];
+}
+
+/**
+ * Sorts the results (and updates the order values on the result array)
+ * @param unsortedResults what to sort. wont sort this array, but will modifiy the order properties of array items
+ * @param gsStore
+ */
+function sortResults(
+    unsortedResults: Array<SearchResultItem>,
+    searchTerm: string,
+    gsStore: GeosearchStore
+): Array<SearchResultItem> {
+    // apply category sorting, if defined
+    const categorySorter = gsStore.categorySort;
+    const longth = categorySorter.length;
+
+    if (longth) {
+        // map category to index
+        const indexLookup = new Map<string, number>(categorySorter.map((c, i) => [c, i]));
+
+        unsortedResults.forEach(sri => {
+            // only inspect non-special items
+            if (sri.rOrder > -1) {
+                sri.rOrder = indexLookup.get(sri.category) ?? longth;
+            }
+        });
+    }
+
+    // apply levenshtein sorting
+    // TODO should we apply the accent remover? Would need to apply that to every result name as well for valid comparison.
+    //      we are already lowercasing so its just the accent encoding that's extra.
+    //      as is, will match accent to accent better.
+    //      but, if user doesn't type the accent, it will have a poorer match
+    const cleanTerm = searchTerm.trim().toLowerCase();
+
+    unsortedResults.forEach(sri => {
+        sri.lOrder = levenshteinDistance(cleanTerm, sri.name);
+    });
+
+    // sort everything
+
+    const sortedResults = unsortedResults.toSorted((a, b) => {
+        const rVal = a.rOrder - b.rOrder;
+        if (rVal) {
+            // ramp sort values were different, use that
+            return rVal;
+        } else {
+            // ramp sort values were the same, so use levenshtein value
+            return a.lOrder - b.lOrder;
+        }
+    });
+
+    return sortedResults;
 }
 
 /**
@@ -350,14 +411,14 @@ function makeSpecialResults(
 
             if (flavourFlav === 'fsa') {
                 // was an fsa search, prioritize
-                res.order = -1;
+                res.rOrder = -1;
             }
         } else if (res.source === 'nts') {
             res.category = ntsCat;
 
             if (flavourFlav === 'nts') {
                 // was an nts search, prioritize
-                res.order = -1;
+                res.rOrder = -1;
             }
         }
     });
@@ -370,14 +431,10 @@ function makeSpecialResults(
  * @param {QueryFilters}  queryParams Contains which filter to process
  * @param {Array<SearchResultItem>}   data        An array of results from the query
  */
-function filterResults(
-    visibleOnly: boolean, // TODO do we need this flag? can we not just use the presence of an extent on the queryParams?
-    searchFilter: QueryFilters,
-    data: Array<SearchResultItem>
-): Array<SearchResultItem> {
-    if (visibleOnly && searchFilter.extent) {
+function filterResults(searchFilter: QueryFilters, data: Array<SearchResultItem>): Array<SearchResultItem> {
+    if (searchFilter.extent) {
         // ensure bbox boundaries are within the current map extent properties
-        const extent = searchFilter.extent!;
+        const extent = searchFilter.extent;
 
         // TODO this logic only works if the extent is in latlon. validate we're passing in a smart param
         // TODO this logic forces bbox to be entirely in view. supporting partial match makes more sense i think. maybe center point in extent is easy compromise?
@@ -391,9 +448,8 @@ function filterResults(
         );
     }
 
-    // TODO fix
     if (searchFilter.province && searchFilter.province !== '..') {
-        data = data.filter(r => r.location.province?.name && r.location.province.name === queryParams.province);
+        data = data.filter(r => r.province?.code === searchFilter.province);
     }
 
     // TODO address filter
@@ -402,7 +458,9 @@ function filterResults(
     //      maybe make this a flag??
     //      suggest for now having all records, see how polluted the results get
 
-    // TODO source filter here
+    if (searchFilter.source && searchFilter.source !== '..') {
+        data = data.filter(r => r.source === searchFilter.source);
+    }
 
     return data;
 }
@@ -410,26 +468,36 @@ function filterResults(
 /**
  * Executes a search, collects data from all valid sources, sorts based on rules.
  * Does not filter the result.
+ * @param searchTerm what the user typed
+ * @param gsStore access to the geosearch store
+ * @param sourceOverride allows an API call to use a different set of service sources than what the config dictated
+ * @returns
  */
-export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchStore): Promise<QueryResponse> {
-    // search term
-    // extra sources
-    // search url
-    // sorting config IF we keep that
-    /*
-    - regex the input
-      - needs disabled types (if we still support)
-      - generates a "clean" input, and the regex type we hit (flavour)
-
-
-    */
+export async function searchOrchestrator(
+    searchTerm: string,
+    gsStore: GeosearchStore,
+    sourceOverride?: Array<SourceKey>
+): Promise<QueryResponse> {
+    // TODO validate that searchterm is already being trimmed. if not, trim it here
 
     // check out our search term
     const inspectorResult = inspectSearchTerm(searchTerm, gsStore.serviceSources);
 
     // hit the service
-    const url = generateSearchUrl(inspectorResult, gsStore);
+    const url = generateSearchUrl(inspectorResult, gsStore, sourceOverride);
+
+    // TODO this prob needs an await-to to catch error
     const serverResultRaw = await jsonRequest(url);
+
+    const [rErr, serverResultRaw] = await to(jsonRequest(url));
+
+    if (rErr) {
+        console.error('GeoName service targeting Name failed');
+        queryPayload.failedServs.push('geoname');
+        payload = [];
+    } else {
+        payload = rRes.items;
+    }
 
     // TODO since the service seems to be flakey on returning sources not in the keys param, may need a redundant
     //      filter here to ensure they get stripped out
@@ -445,9 +513,17 @@ export async function searchOrchestrator(searchTerm: string, gsStore: GeosearchS
 
     const rawTotalResults = serverResult.concat(customResult);
 
-    // insert any fancy results
-    // TODO maybe take in the collated results above, then we can mess with any fsa/nts records in this routine too.
+    // insert / adjust any fancy results
     makeSpecialResults(rawTotalResults, inspectorResult, gsStore);
+
+    // sort results
+    const sortedResults = sortResults(rawTotalResults, searchTerm, gsStore);
+
+    return {
+        results: sortedResults,
+        // TODO enhance
+        failedServs: []
+    };
 }
 
 /**
