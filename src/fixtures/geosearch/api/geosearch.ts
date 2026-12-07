@@ -1,15 +1,56 @@
 import { FixtureInstance } from '@/api/internal';
+import type { QueryFilters, QueryResponse } from '../definitions';
+import type { SourceKey } from '../dov-tools';
+import { filterResults, searchOrchestrator } from '../search-logic';
+import { SpatialReference, type Extent } from '@/geo/api';
+import { useGeosearchStore } from '../store';
+
+interface ExternalQueryFilter {
+    extent?: Extent;
+
+    onMap?: boolean;
+
+    // indicates global ban on sources. act as if they dont exist
+    sources?: Array<SourceKey>;
+}
 
 export class GeosearchAPI extends FixtureInstance {
-    // method to run search independent
-    // takes: query string, optional QueryFilters object
-    //        OR dont bother with the filters and caller figure it out?
-    //        the "on map" filter would be nice to do in ramp. might as well support them all. just a param, fam
-    //    1. make internal QueryFilters if passed in is missing.  if passed in has extent, convert to LL if not already (make copy of object)
-    //    2. call searchOrchestrator , grabbing the store here (we can see it, pass in the pineapple)
-    //    3. call filterResults on the full result.
-    //    4. return the filtered payload
-    // ---
     // method to run a search and have it update in ramp
     // would just take query string i guess?  leave the other stuff as is.
+
+    /**
+     * Runs a search independent of what is on the screen (with exception of map extent if that option is activated)
+     * @param searchTerm
+     * @param filter
+     * @returns
+     */
+    async isolatedSearch(searchTerm: string, filter?: ExternalQueryFilter = {}): Promise<QueryResponse> {
+        const iApi = this.$iApi;
+        const cleanTerm = searchTerm.trim();
+
+        let goodExtent: Extent | undefined = filter.extent;
+
+        if (filter.onMap) {
+            goodExtent = iApi.geo.map.getExtent();
+        }
+
+        if (goodExtent) {
+            if (!goodExtent.sr.isEqual(SpatialReference.latLongSR())) {
+                goodExtent = await iApi.geo.proj.projectExtent(SpatialReference.latLongSR(), goodExtent);
+            }
+        }
+
+        const internalFilter: QueryFilters = {
+            extent: goodExtent
+        };
+
+        const rawResult = await searchOrchestrator(cleanTerm, useGeosearchStore(this.$vApp.$pinia), filter.sources);
+
+        const filteredResult = filterResults(internalFilter, rawResult.results);
+
+        return {
+            results: filteredResult,
+            serverFailed: rawResult.serverFailed
+        };
+    }
 }

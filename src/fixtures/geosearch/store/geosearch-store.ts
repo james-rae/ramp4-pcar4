@@ -59,8 +59,10 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      */
     const loadingResults = ref<boolean>(false);
 
-    // TODO revist this, since we only have one service now
-    const failedServices = ref<Array<string>>([]);
+    /**
+     * If our service call failed
+     */
+    const failedService = ref<boolean>(false);
 
     const serviceUrl = ref<string>('');
 
@@ -296,7 +298,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         searchResults,
         savedResults,
         loadingResults,
-        failedServices,
+        failedService,
         provinceList,
         sourceList,
         customSources,

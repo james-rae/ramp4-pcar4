@@ -189,11 +189,9 @@ export interface SearchResultItem {
  */
 export interface QueryResponse {
     /**
-     * Error messages
+     * If our server call failed
      */
-    // TODO does this make sense anymore? There is but one service now. Just have a single string? Just have a boolean for success?
-    //      would there be any other message other than "server dead"?
-    failedServs: Array<string>;
+    serverFailed: boolean;
 
     /**
      * Results list
@@ -208,9 +206,6 @@ export interface QueryResponse {
  * Additional filters for a query
  */
 export interface QueryFilters {
-    // indicates global ban on sources. act as if they dont exist
-    sources?: Array<SourceKey>;
-
     /**
      * Filter a specific source
      */

@@ -7,12 +7,8 @@
                 <geosearch-bar></geosearch-bar>
                 <geosearch-top-filters></geosearch-top-filters>
                 <loading-bar class="flex-none" v-if="loadingResults"></loading-bar>
-                <div class="text-red-900 text-xs px-8 mb-10" v-if="failedServices.length > 0 && !loadingResults">
-                    {{
-                        t('geosearch.serviceError', {
-                            services: failedServices.join(', ')
-                        })
-                    }}
+                <div class="text-red-900 text-xs px-8 mb-10" v-if="failedService && !loadingResults">
+                    {{ t('geosearch.serviceError') }}
                 </div>
                 <div
                     class="px-8 mb-10 py-8 flex-grow text-wrap border-y border-gray-600 overflow-y-auto"
@@ -97,7 +93,7 @@ defineProps({
 const cleanedSearchVal = computed<string>(() => geosearchStore.searchVal.replace(/["!*$+?^{}()|[\]\\]/g, '').trim());
 const searchResults = computed<Array<SearchResultItem>>(() => geosearchStore.searchResults);
 const loadingResults = computed<boolean>(() => geosearchStore.loadingResults);
-const failedServices = computed<string[]>(() => geosearchStore.failedServices);
+const failedService = computed<boolean>(() => geosearchStore.failedService);
 const fsaLookupUrl = computed<string>(() => geosearchStore.GSservice.config.fsaUrl);
 
 // zoom in to a clicked result

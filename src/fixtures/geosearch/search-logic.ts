@@ -431,7 +431,7 @@ function makeSpecialResults(
  * @param {QueryFilters}  queryParams Contains which filter to process
  * @param {Array<SearchResultItem>}   data        An array of results from the query
  */
-function filterResults(searchFilter: QueryFilters, data: Array<SearchResultItem>): Array<SearchResultItem> {
+export function filterResults(searchFilter: QueryFilters, data: Array<SearchResultItem>): Array<SearchResultItem> {
     if (searchFilter.extent) {
         // ensure bbox boundaries are within the current map extent properties
         const extent = searchFilter.extent;
@@ -486,17 +486,11 @@ export async function searchOrchestrator(
     // hit the service
     const url = generateSearchUrl(inspectorResult, gsStore, sourceOverride);
 
-    // TODO this prob needs an await-to to catch error
-    const serverResultRaw = await jsonRequest(url);
-
     const [rErr, serverResultRaw] = await to(jsonRequest(url));
 
-    if (rErr) {
-        console.error('GeoName service targeting Name failed');
-        queryPayload.failedServs.push('geoname');
-        payload = [];
-    } else {
-        payload = rRes.items;
+    if (rErr || !serverResultRaw) {
+        console.error('GeoLocate service failed', rErr);
+        return { serverFailed: true, results: [] };
     }
 
     // TODO since the service seems to be flakey on returning sources not in the keys param, may need a redundant
@@ -521,8 +515,7 @@ export async function searchOrchestrator(
 
     return {
         results: sortedResults,
-        // TODO enhance
-        failedServs: []
+        serverFailed: false
     };
 }
 
