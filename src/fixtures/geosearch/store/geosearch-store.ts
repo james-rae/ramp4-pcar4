@@ -9,7 +9,14 @@ import type {
 } from '../definitions';
 import type { ProvCode, ProvinceInfo, SourceInfo, SourceKey } from '../dov-tools';
 import { fsaToProvLookup, provinceData, sourceNameData } from '../dov-tools';
-import { cleanSearchTerm, filterResults, lowerNoAccent, makeSRI, searchOrchestrator } from '../search-logic';
+import {
+    cleanSearchTerm,
+    filterResults,
+    lowerNoAccent,
+    makeSearchHighlightRegex,
+    makeSRI,
+    searchOrchestrator
+} from '../search-logic';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
     /**
@@ -170,6 +177,20 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                 };
             });
         }
+
+        // TODO if we support FSA lookup, init it here (maybe add the url to the store)
+
+        // construct a query url with a token for the FSA
+
+        /*
+        let fsaUrl = '';
+        const fsaLookup: any = uConfig?.fsaBoundaries;
+        if (fsaLookup && fsaLookup.serviceUrl) {
+            const fsaField = fsaLookup.keyField || 'CFSAUID';
+
+            fsaUrl = `${fsaLookup.serviceUrl}/query/?where=${fsaField}%3D'${FSATOKEN}'&outFields=${fsaField}&returnGeometry=true&f=json`;
+        }
+        */
     }
 
     /**
@@ -194,13 +215,25 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     }
 
     /**
-     * Update current search val and last search val.
+     * Reset both province and source filters
+     */
+    function clearProvSourceFilters(): void {
+        // do this in combo method to avoid re-running the query twice
+        queryParams.value.province = '..';
+        queryParams.value.source = '..';
+        runQueryOnUI(false);
+    }
+
+    /**
+     * Update current search val, updates the regex for hilighting
      *
      * @function setSearchTerm
      * @param   {string}    searchTerm  current geosearch search value term
      */
     function setSearchTerm(searchTerm: string): void {
         searchVal.value = searchTerm;
+        searchRegex.value = makeSearchHighlightRegex(searchTerm);
+
         // run query after search term changes
         runQueryOnUI();
     }
@@ -234,19 +267,6 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     }
 
     /**
-     * Update the regex that search result items use for determining what to highlight
-     * (accounting for character accents).
-     *
-     * @param {string} searchTerm current geosearch search value term
-     */
-    function setSearchRegex(searchTerm: string): void {
-        // TODO look into how this gets called. If we always set the term and the regex at the same time,
-        //      then stop with this atomic setter stuff
-
-        searchRegex.value = makeSearchHighlightRegex(searchTerm);
-    }
-
-    /**
      * Get the province information for a province name
      * @param provName the name in the active language
      */
@@ -260,6 +280,14 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      */
     function abbrToProvince(provAbbr: ProvCode): ProvinceInfo {
         return provinceData[gsLang.value].find(pvi => pvi.code === provAbbr)!;
+    }
+
+    /**
+     * Get the province information for a province abbreviation
+     * @param provAbbr the prov abbreviation
+     */
+    function sourceKeyToName(sourceKey: SourceKey): string {
+        return sourceList.value.find(si => si.code === sourceKey)?.name || '';
     }
 
     /**
@@ -367,8 +395,9 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         setProvince,
         setSource,
         setSearchTerm,
-        setSearchRegex,
-        setMapExtent
+        setMapExtent,
+        sourceKeyToName,
+        clearProvSourceFilters
     };
 });
 

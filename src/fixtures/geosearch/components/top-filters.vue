@@ -5,11 +5,7 @@
                 class="border-b border-b-gray-600 w-full h-full py-0 cursor-pointer"
                 :value="queryParams.province"
                 :aria-label="t('geosearch.filters.province')"
-                v-on:change="
-                    setProvince({
-                        province: ($event.target as HTMLSelectElement).value
-                    })
-                "
+                v-on:change="setProvince(($event.target as HTMLSelectElement).value as ProvCode)"
                 v-truncate
             >
                 <option value="" disabled hidden v-truncate>
@@ -23,26 +19,22 @@
         <div class="sm:w-1/2 h-26 sm:mx-16 flex">
             <select
                 class="border-b border-b-gray-600 w-full h-full py-0 cursor-pointer max-w-150"
-                :value="queryParams.category"
-                :aria-label="t('geosearch.filters.category')"
-                v-on:change="
-                    setType({
-                        type: ($event.target as HTMLSelectElement).value
-                    })
-                "
+                :value="queryParams.source"
+                :aria-label="t('geosearch.filters.source')"
+                v-on:change="setSource(($event.target as HTMLSelectElement).value as SourceKey)"
                 v-truncate
             >
                 <option value="" disabled hidden>
-                    {{ t('geosearch.filters.category') }}
+                    {{ t('geosearch.filters.source') }}
                 </option>
-                <option v-for="c in categories" :key="c.code">
-                    {{ c.name }}
+                <option v-for="s in sources" :key="s.code">
+                    {{ s.name }}
                 </option>
             </select>
             <button
                 type="button"
                 class="text-gray-500 w-1/8 h-24 pl-8 pr-16 sm:pr-8 hover:text-black disabled:cursor-default disabled:text-gray-400"
-                :disabled="!queryParams.category && !queryParams.province"
+                :disabled="queryParams.source === '..' && queryParams.province === '..'"
                 v-on:click="clearFilters"
                 :content="t('geosearch.filters.clear')"
                 :aria-label="t('geosearch.filters.clear')"
@@ -61,84 +53,29 @@
 </template>
 
 <script setup lang="ts">
-import type { InstanceAPI } from '@/api';
-import { computed, inject, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue';
-import type { GeosearchAPI } from '../api/geosearch';
+import { computed } from 'vue';
+
 import { useGeosearchStore } from '../store';
 import { useI18n } from 'vue-i18n';
 import type { QueryFilters } from '../definitions';
-import type { ProvinceInfo, SourceInfo } from '../dov-tools';
+import type { ProvCode, ProvinceInfo, SourceInfo, SourceKey } from '../dov-tools';
 
 const { t } = useI18n();
-const iApi = inject('iApi') as InstanceAPI;
+
 const geosearchStore = useGeosearchStore();
 
-const provinces = ref<Array<ProvinceInfo>>([]);
-const sources = ref<Array<SourceInfo>>([]);
-const watchers = ref<Array<() => void>>([]);
+const provinces = computed<Array<ProvinceInfo>>(() => geosearchStore.provinceList);
+const sources = computed<Array<SourceInfo>>(() => geosearchStore.sourceList);
 
 const queryParams = computed<QueryFilters>(() => geosearchStore.queryParams as QueryFilters);
-const language = computed<string>(() => iApi.language);
 
-const setProvince = (payload: { province?: string; forceReRun?: boolean }) => geosearchStore.setProvince(payload);
-const setType = (payload: { type?: string; forceReRun?: boolean }) => geosearchStore.setType(payload);
+const setProvince = (province: ProvCode) => geosearchStore.setProvince(province);
+const setSource = (source: SourceKey) => geosearchStore.setSource(source);
 
 // Called when the `clear filters` button is clicked. Clears province and type filters.
 const clearFilters = () => {
-    setProvince({});
-    setType({});
+    geosearchStore.clearProvSourceFilters();
 };
-
-/**
- * Fetches the most up to date province and result types from geogratis.
- * Mainly used to get values in the current language
- */
-const updateProvincesAndTypes = () => {
-    // Because of the way the GSservice is structured, on language switch, we need to make a new GSservice in the updated language
-    // and then re fetch all the provinces and types again.
-    // Given a normal user will change language 0 to 1 times, this is fine and not worth refactoring.
-    // Most sites use separate ramp configs per language anyways, which causes fixtures to get destroyed & recreated, making the point moot.
-
-    geosearchStore.initService(iApi.language, iApi.fixture.get<GeosearchAPI>('geosearch').config);
-
-    provinces.value = geosearchStore.provinceList;
-    categories.value = geosearchStore.filteredCategoryList;
-
-    // populate province and type selection lists in new lang
-
-    /*
-
-   // convert current province and type selection to new lang
-    // TODO revisit this. would it make more sense for the queryParam to be the abbr value?   Same with type
-    const queryProvCode = provinces.value.find(prov => queryParams.value.province === prov.name)?.code || '..';
-    const queryTypeCode = types.value.find(type => queryParams.value.category === type.name)?.code;
-
-    setProvince({
-        province: geosearchStore.provinceList.find(prov => prov.code === queryProvCode)?.name,
-        forceReRun: true
-    });
-
-    geosearchStore.getTypes.then(typs => {
-        types.value = typs;
-        setType({
-            type: typs.find(type => type.code === queryTypeCode)?.name,
-            forceReRun: true
-        });
-    });
-    */
-};
-
-onBeforeMount(() => {
-    // do initial load, and setup reload when app language changes
-    updateProvincesAndTypes();
-
-    // TODO not sure this is needed. as long as the store updates, everything should be reactive
-    watchers.value.push(watch(language, updateProvincesAndTypes));
-});
-
-onBeforeUnmount(() => {
-    watchers.value.forEach(unwatch => unwatch());
-});
 </script>
 
 <style lang="scss" scoped></style>

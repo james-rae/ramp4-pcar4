@@ -42,16 +42,24 @@
                                         options: { placement: 'top-start' }
                                     }"
                                 >
-                                    <span v-html="highlightSearchTerm(result.name, result.location.province)"></span>
-                                    <span v-if="result.location.province" class="text-gray-600 text-sm">
-                                        {{
-                                            result.location.city
-                                                ? ' ' + result.location.city + ', ' + result.location.province.abbr
-                                                : ' ' + result.location.province.abbr
-                                        }}</span
+                                    <span v-html="highlightSearchTerm(result)"></span>
+                                    <span v-if="result.province || result.minorLoc" class="text-gray-600 text-sm">
+                                        {{ locationString(result) }}</span
                                     >
-                                    <span v-if="result.type" class="hidden">; </span>
-                                    <span v-if="result.type" class="text-sm font-normal"><br />{{ result.type }}</span>
+                                    <template v-if="result.category || result.source">
+                                        <!-- 2nd line -->
+                                        <span class="hidden">;</span>
+                                        <span class="text-sm font-normal"><br /></span>
+                                        <span v-if="result.category" class="text-sm font-normal">{{
+                                            result.category
+                                        }}</span>
+                                        <span v-if="result.category && result.source" class="text-sm font-normal"
+                                            >{{ ' ' }}
+                                        </span>
+                                        <span v-if="result.source" class="text-sm font-normal">{{
+                                            sourceName(result)
+                                        }}</span>
+                                    </template>
                                 </div>
                             </div>
                         </button>
@@ -74,11 +82,12 @@ import GeosearchBar from './search-bar.vue';
 import GeosearchTopFilters from './top-filters.vue';
 import GeosearchBottomFilters from './bottom-filters.vue';
 import LoadingBar from './components/loading-bar.vue';
-import { jsonRequest } from './store/query-old.ts';
+
 import { useI18n } from 'vue-i18n';
 import type { SearchResultItem } from './definitions.ts';
-import { FSATOKEN } from './definitions.ts';
-import to from 'await-to-js';
+import { cleanSearchTerm } from './search-logic.ts';
+// import { FSATOKEN } from './definitions.ts';
+// import to from 'await-to-js';
 
 const { t } = useI18n();
 const iApi = inject('iApi') as InstanceAPI;
@@ -90,17 +99,21 @@ defineProps({
     }
 });
 
-const cleanedSearchVal = computed<string>(() => geosearchStore.searchVal.replace(/["!*$+?^{}()|[\]\\]/g, '').trim());
+const cleanedSearchVal = computed<string>(() => cleanSearchTerm(geosearchStore.searchVal));
 const searchResults = computed<Array<SearchResultItem>>(() => geosearchStore.searchResults);
 const loadingResults = computed<boolean>(() => geosearchStore.loadingResults);
 const failedService = computed<boolean>(() => geosearchStore.failedService);
-const fsaLookupUrl = computed<string>(() => geosearchStore.GSservice.config.fsaUrl);
+
+// TODO re-add if we support
+//     const fsaLookupUrl = computed<string>(() => geosearchStore.GSservice.config.fsaUrl);
 
 // zoom in to a clicked result
 const zoomIn = async (result: SearchResultItem): Promise<void> => {
     let zoomPromise: Promise<void> | undefined;
 
+    // TODO re-add if we support
     // use fancy fsa boundary service if appropriate
+    /*
     if (result.flav === 'fsa' && fsaLookupUrl.value) {
         const targetedUrl = fsaLookupUrl.value.replace(FSATOKEN, result.name);
 
@@ -124,6 +137,7 @@ const zoomIn = async (result: SearchResultItem): Promise<void> => {
         // 3. if it runs & returns, stick the values on fancyResult.esriPoly
         // 4. the logic here changes to check if result.esriPoly exists. if so, makes the new Polygon() and zoomies it
     }
+    */
 
     if (!zoomPromise) {
         // we found nothing in the FSA logic above. do a normie zoom.
@@ -150,18 +164,27 @@ const zoomIn = async (result: SearchResultItem): Promise<void> => {
 
 /**
  * Highlight the search term in each listed geosearch result
- *
- * @param name the display name of the search result
- * @param province object treated as boolean. If exists, we have a prov code after the name and should account for it
  */
-const highlightSearchTerm = (name: string, province: any) => {
+const highlightSearchTerm = (sri: SearchResultItem) => {
     // wrap matched search term in results inside span with styling
-    const highlightedResult = name.replace(
+    const highlightedResult = sri.name.replace(
         new RegExp(`${geosearchStore.searchRegex}`, 'gi'),
         match => '<span class="font-bold text-blue-600">' + match + '</span>'
     );
     // add comma to new highlighted result if a province/location is provided
-    return province ? highlightedResult + ',' : highlightedResult;
+    return sri.province || sri.minorLoc ? highlightedResult + ',' : highlightedResult;
+};
+
+const locationString = (sri: SearchResultItem): string => {
+    const provAbbr = sri.province?.code || '';
+    const placeName = sri.minorLoc || '';
+    const comma = placeName && provAbbr ? ', ' : '';
+
+    return ' ' + placeName + comma + provAbbr;
+};
+
+const sourceName = (sri: SearchResultItem): string => {
+    return geosearchStore.sourceKeyToName(sri.source);
 };
 </script>
 

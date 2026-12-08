@@ -197,9 +197,6 @@ export interface QueryResponse {
      * Results list
      */
     results: Array<SearchResultItem>;
-
-    // TODO possibly add:
-    // - the pattern regex result?? nah prob not, its ui only thing
 }
 
 /**

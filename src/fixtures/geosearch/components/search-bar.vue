@@ -53,7 +53,6 @@ const badChars = computed<string>(() =>
 );
 const setSearchTerm = (value: string) => {
     geosearchStore.setSearchTerm(value);
-    geosearchStore.setSearchRegex(value);
 };
 
 const onSearchTermChange = debounce((searchTerm: string) => {
