@@ -1,5 +1,4 @@
 import { defineStore } from 'pinia';
-import { GeoSearchUI } from './geosearch.feature-old';
 import { computed, ref } from 'vue';
 import type {
     CustomSearchSource,
@@ -10,15 +9,14 @@ import type {
 } from '../definitions';
 import type { ProvCode, ProvinceInfo, SourceInfo, SourceKey } from '../dov-tools';
 import { fsaToProvLookup, provinceData, sourceNameData } from '../dov-tools';
-import { lowerNoAccent, makeSRI } from '../search-logic';
+import { cleanSearchTerm, filterResults, lowerNoAccent, makeSRI, searchOrchestrator } from '../search-logic';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
-    // NOTE this is just defining the reactive instance of GSUI. The lang gets properly set in .initService()
-    // const GSservice = ref<GeoSearchUI>(new GeoSearchUI('en', undefined));
-
-    // TODO rename to queryFilters
+    /**
+     * Active filters on the UI
+     */
     const queryParams = ref<QueryFilters>({
-        // TODO   add source if we have source filter
+        source: '..',
         province: '..',
         extent: undefined
     });
@@ -29,7 +27,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     const resultsVisible = ref<boolean>(false);
 
     /**
-     * What the user has typed in the search box
+     * What the user has typed in the search box. Not cleaned up
      */
     const searchVal = ref<string>('');
 
@@ -46,12 +44,14 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     /**
      * This represents the active, visible search (typed words and any filters)
      */
+    // TODO rename to filteredResults
     const searchResults = ref<Array<SearchResultItem>>([]);
 
     /**
      * This is the contents of the last server search result from the current search term.
      * Is used as input for local filters (like bounding box, province, etc) without re-querying the services.
      */
+    // TODO rename to full results
     const savedResults = ref<Array<SearchResultItem>>([]);
 
     /**
@@ -176,26 +176,21 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      * Update province filter value.
      *
      * @function setProvince
-     * @param   {object}   payload an object with two properties - province (the province to set) and
-     * forceReRun (whether to force the query to run again)
      */
-    function setProvince(payload: { province?: string; forceReRun?: boolean }): void {
-        queryParams.value.province = typeof payload.province === 'undefined' ? '' : payload.province;
+    function setProvince(newProvince: ProvCode): void {
+        queryParams.value.province = newProvince || '..';
         // run query after province filter changes
-        runQueryOnUI(payload.forceReRun);
+        runQueryOnUI(false);
     }
 
     /**
-     * Update type filter value.
+     * Update source filter value.
      *
-     * @function setType
-     * @param   {object}    payload   an object with two properties - type (the type to set) and
-     * forceReRun (whether to force the query to run again)
      */
-    function setType(payload: { type?: string; forceReRun?: boolean }): void {
-        queryParams.value.type = typeof payload.type === 'undefined' ? '' : payload.type;
+    function setSource(newSource: SourceKey): void {
+        queryParams.value.source = newSource || '..';
         // run query after type filter changes
-        runQueryOnUI(payload.forceReRun);
+        runQueryOnUI(false);
     }
 
     /**
@@ -205,7 +200,6 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      * @param   {string}    searchTerm  current geosearch search value term
      */
     function setSearchTerm(searchTerm: string): void {
-        lastSearchVal.value = searchVal.value.replace(/["!*$+?^{}()|[\]\\]/g, '').trim();
         searchVal.value = searchTerm;
         // run query after search term changes
         runQueryOnUI();
@@ -219,6 +213,8 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      * @param {MapExtentFilter} mapExtent current map extent info
      */
     function setMapExtent(mapExtent: MapExtentFilter): void {
+        // TODO revist this whole method & usage
+
         // if results should be filtered by current map view
         if (mapExtent.visible !== undefined) {
             resultsVisible.value = mapExtent.visible;
@@ -289,6 +285,64 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         return abbrToProvince(provCode);
     }
 
+    /**
+     * Runs the geosearch query based on what is on screen / in store, and updates the screen and store as the query runs
+     *
+     * @param {boolean} forceReRun whether to force the server query (i.e. the typed-in search) to run again
+     */
+    function runQueryOnUI(forceReRun?: boolean): void {
+        // TODO do we need force rerun now that provs dont wait for async load?
+
+        // flag fun
+        failedService.value = false;
+        loadingResults.value = true;
+
+        // Replace bad characters with empty string because the default geocratis service
+        // returns rubbish results if any of these characters are used, so we ignore them.
+        // TODO there is some display when a search term has a these weird values. Make sure this is still getting pinged
+        const cleanedSearchVal = cleanSearchTerm(searchVal.value);
+        if (!cleanedSearchVal) {
+            searchResults.value = [];
+            savedResults.value = [];
+            loadingResults.value = false;
+            lastSearchVal.value = '';
+        } else {
+            // run new query if different search term is entered
+
+            if (cleanedSearchVal !== lastSearchVal.value || forceReRun) {
+                searchOrchestrator(cleanedSearchVal, useGeosearchStore()).then(searchResult => {
+                    // TODO do we need a "this is actually the most recent search" timestamp thing here?
+
+                    failedService.value = searchResult.serverFailed;
+
+                    // store data for current search term
+                    lastSearchVal.value = cleanedSearchVal;
+                    savedResults.value = searchResult.results;
+
+                    // replace old saved results
+                    // TODO revist what we're doing with the queryfilters object
+
+                    const filteredData = filterResults(
+                        // @ts-expect-error it will not respect that it is the same interface, despite being the same interface.
+                        queryParams.value,
+                        savedResults.value
+                    );
+                    searchResults.value = filteredData;
+                    loadingResults.value = false;
+                });
+            } else {
+                // otherwise no new search term so we only need to filter on query param values
+                const filteredData = filterResults(
+                    // @ts-expect-error it will not respect that it is the same interface, despite being the same interface.
+                    queryParams.value,
+                    savedResults.value
+                );
+                searchResults.value = filteredData;
+                loadingResults.value = false;
+            }
+        }
+    }
+
     return {
         queryParams,
         resultsVisible,
@@ -311,7 +365,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         initService,
         nameToProvince,
         setProvince,
-        setType,
+        setSource,
         setSearchTerm,
         setSearchRegex,
         setMapExtent

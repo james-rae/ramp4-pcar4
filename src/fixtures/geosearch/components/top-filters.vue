@@ -67,14 +67,14 @@ import type { GeosearchAPI } from '../api/geosearch';
 import { useGeosearchStore } from '../store';
 import { useI18n } from 'vue-i18n';
 import type { QueryFilters } from '../definitions';
-import type { CategoryInfo, ProvinceInfo } from '../dov-tools';
+import type { ProvinceInfo, SourceInfo } from '../dov-tools';
 
 const { t } = useI18n();
 const iApi = inject('iApi') as InstanceAPI;
 const geosearchStore = useGeosearchStore();
 
 const provinces = ref<Array<ProvinceInfo>>([]);
-const categories = ref<Array<CategoryInfo>>([]);
+const sources = ref<Array<SourceInfo>>([]);
 const watchers = ref<Array<() => void>>([]);
 
 const queryParams = computed<QueryFilters>(() => geosearchStore.queryParams as QueryFilters);

@@ -32,16 +32,20 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useGeosearchStoreOld } from '../store';
+import { useGeosearchStore } from '../store';
 import { debounce } from 'es-toolkit/function';
 import { useI18n } from 'vue-i18n';
 import { usePanelStore } from '@/stores/panel';
 
 const { t } = useI18n();
-const geosearchStore = useGeosearchStoreOld();
+const geosearchStore = useGeosearchStore();
 const panelStore = usePanelStore();
 
 const searchVal = computed(() => geosearchStore.searchVal);
+
+/**
+ * Manages our display when the user types nasty characters
+ */
 const badChars = computed<string>(() =>
     ['"', '$', '!', '*', '+', '?', '^', '{', '}', '(', ')', '|', '[', ']']
         .filter(bc => geosearchStore.searchVal.includes(bc))

@@ -72,6 +72,13 @@ const fakeBBox = (lon: number, lat: number, expand: number): BoundingBox => [
 ];
 
 /**
+ * Strips any nasty chars from a search term, and trims it
+ */
+export function cleanSearchTerm(rawTerm: string): string {
+    return rawTerm.replace(/["!*$+?^{}()|[\]\\]/g, '').trim();
+}
+
+/**
  * Create a Search Result Item
  */
 export function makeSRI(
@@ -517,68 +524,4 @@ export async function searchOrchestrator(
         results: sortedResults,
         serverFailed: false
     };
-}
-
-/**
- * Runs the geosearch query based on what is on screen, and updates the screen and store as the query runs
- *
- * @param {boolean} forceReRun whether to force the server query (i.e. the typed-in search) to run again
- */
-export function runQueryOnUI(gsStore: GeosearchStore, forceReRun?: boolean): void {
-    // TODO rename to executeSearch or runSearch or something?? and have name reflect that it updates the ui
-    // TODO consider having a way to run the query with passed-in parameter values as overrides to the store values.
-    //      different approach is have a generalized version of this, then two other methods that call it,
-    //      one that collects data from store and makes the param payload, other accepts param payload.
-    //      the store-based one could live in the store. have the other one here for API call useage.
-    //      Also may want to separate the "search" and the "show in the UI" functionality.
-    //      Would let someone just get geosearch stuff without the UI going ham.
-    //      Given all that, probably want this:
-    //        a "query payload" with basic filter stuff: term, sources, province, extent
-    //            ^ this is term + QueryFilters object
-    //        then user can direct-make that payload and run it with no ui
-    //        Or this can generate it, then call the same searcher.
-
-    // set loading flag to true and turn off when reach return
-    gsStore.loadingResults = true;
-
-    // Replace bad characters with empty string because the default geocratis service
-    // returns rubbish results if any of these characters are used, so we ignore them.
-    const cleanedSearchVal = gsStore.searchVal.replace(/["!*$+?^{}()|[\]\\]/g, '').trim();
-    if (!cleanedSearchVal) {
-        gsStore.searchResults = [];
-        gsStore.savedResults = [];
-        gsStore.loadingResults = false;
-    } else {
-        // run new query if different search term is entered
-        if ((cleanedSearchVal && cleanedSearchVal !== gsStore.lastSearchVal) || forceReRun) {
-            GSservice.value.query(`${cleanedSearchVal}*`).then((data: any) => {
-                // TODO do we need a "this is actually the most recent search" timestamp thing here?
-
-                gsStore.failedServices = data.failedServs;
-                // store data for current search term
-                gsStore.lastSearchVal = cleanedSearchVal;
-                gsStore.savedResults = data.results;
-
-                // replace old saved results
-                const filteredData = filterResults(
-                    gsStore.resultsVisible,
-                    //@ts-expect-error TODO: explain why this is needed or remove
-                    gsStore.queryParams,
-                    gsStore.savedResults
-                );
-                gsStore.searchResults = filteredData || [];
-                gsStore.loadingResults = false;
-            });
-        } else {
-            // otherwise no new search term so we only need to filter on query param values
-            const filteredData = filterResults(
-                gsStore.resultsVisible,
-                //@ts-expect-error TODO: explain why this is needed or remove
-                gsStore.queryParams,
-                gsStore.savedResults
-            );
-            gsStore.searchResults = filteredData || [];
-            gsStore.loadingResults = false;
-        }
-    }
 }

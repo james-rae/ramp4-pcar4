@@ -1,7 +1,7 @@
 import { FixtureInstance } from '@/api/internal';
 import type { QueryFilters, QueryResponse } from '../definitions';
 import type { SourceKey } from '../dov-tools';
-import { filterResults, searchOrchestrator } from '../search-logic';
+import { cleanSearchTerm, filterResults, searchOrchestrator } from '../search-logic';
 import { SpatialReference, type Extent } from '@/geo/api';
 import { useGeosearchStore } from '../store';
 
@@ -24,9 +24,9 @@ export class GeosearchAPI extends FixtureInstance {
      * @param filter
      * @returns
      */
-    async isolatedSearch(searchTerm: string, filter?: ExternalQueryFilter = {}): Promise<QueryResponse> {
+    async isolatedSearch(searchTerm: string, filter: ExternalQueryFilter = {}): Promise<QueryResponse> {
         const iApi = this.$iApi;
-        const cleanTerm = searchTerm.trim();
+        const cleanTerm = cleanSearchTerm(searchTerm);
 
         let goodExtent: Extent | undefined = filter.extent;
 
