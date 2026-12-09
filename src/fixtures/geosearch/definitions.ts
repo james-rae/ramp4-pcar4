@@ -66,7 +66,7 @@ export interface GeoLocatorServiceResult {
     /**
      * Not using these, they seem to vary wildly based on the key of the record
      */
-    tag: Array<string>;
+    tag: Array<string> | null;
 }
 
 export interface CustomSearchData {

@@ -127,7 +127,15 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
         // TODO solidify the name, add to schema as optional
         // TODO decide what we want as default.  Add OSM?
-        serviceSources.value = config.settings?.serviceSources ?? ['latlon', 'fsa', 'nts', 'geonames', 'locate'];
+        // ['latlon', 'fsa', 'nts', 'geonames', 'locate']
+        serviceSources.value = config.settings?.serviceSources ?? [
+            'latlon',
+            'fsa',
+            'nts',
+            'geonames',
+            'locate',
+            'nominatim'
+        ];
 
         categorySort.value = config.settings?.sortOrder ?? [];
 

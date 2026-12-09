@@ -39,7 +39,7 @@ export const jsonRequest = async (url: string): Promise<Array<GeoLocatorServiceR
 function generateSearchUrl(
     termMetadata: SearchTermMetadata,
     gsStore: GeosearchStore,
-    sourceOverride?: Array<SourceKey>
+    sources: Array<SourceKey>
 ): string {
     const baseUrl = gsStore.serviceUrl;
     const searchFlav = termMetadata.flav;
@@ -47,11 +47,8 @@ function generateSearchUrl(
     const searchTerm: string =
         searchFlav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.parsedTerm;
 
-    // if FSA or NTS, we only want those results.
-    const fancyKeys =
-        searchFlav === 'fsa' || searchFlav === 'nts'
-            ? searchFlav
-            : (sourceOverride ?? gsStore.serviceSources).join(',');
+    //  then turn into comma delim string
+    const fancyKeys = sources.join(',');
 
     return baseUrl + '?q=' + searchTerm + '&lang=' + gsStore.gsLang + '&keys=' + fancyKeys;
 }
@@ -340,7 +337,7 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
     //      e.g. turn "City Of Kingston" into "Kingston".
     //      Might want to apply this in the flavour/key block below, as we only want to do this on certain result types.
     //      Alternately, make the targeting more specific:  'City Of ', 'Township Of ', 'Municipality Of '
-    //      + french versions, possibly there are more?
+    //      + french versions, possibly there are more?  'Ville Of '
     // city.split(' Of ').pop(),
 
     // TODO sometimes the 3rd name is a province, which we don't want. Have code to hunt and reduce to empty string?
@@ -452,6 +449,9 @@ export function filterResults(searchFilter: QueryFilters, data: Array<SearchResu
     }
 
     if (searchFilter.province && searchFilter.province !== '..') {
+        console.log('about to filter by province. pre-filtered data follows. prov filter: ' + searchFilter.province);
+        console.log(data);
+
         data = data.filter(r => r.province?.code === searchFilter.province);
     }
 
@@ -484,19 +484,30 @@ export async function searchOrchestrator(
     // check out our search term
     const inspectorResult = inspectSearchTerm(searchTerm, gsStore.serviceSources);
 
+    const searchFlav = inspectorResult.flav;
+
+    const serverSourceKeyList =
+        // if FSA or NTS, we only want those results.
+        searchFlav === 'fsa' || searchFlav === 'nts'
+            ? [searchFlav]
+            : // strip out our system values (stuff the service wont respect)
+              (sourceOverride ?? gsStore.serviceSources).filter(k => !(k === '..' || k === 'latlon'));
+
     // hit the service
-    const url = generateSearchUrl(inspectorResult, gsStore, sourceOverride);
+    const url = generateSearchUrl(inspectorResult, gsStore, serverSourceKeyList);
 
     const [rErr, serverResultRaw] = await to(jsonRequest(url));
 
-    if (rErr || !serverResultRaw) {
-        console.error('GeoLocate service failed', rErr);
+    console.log(serverResultRaw);
+
+    if (rErr || !Array.isArray(serverResultRaw)) {
+        // server can return a valid response when a problem happens; often an object with a message property
+        console.error('GeoLocate service failed: ', rErr || serverResultRaw);
         return { serverFailed: true, results: [] };
     }
 
     // TODO since the service seems to be flakey on returning sources not in the keys param, may need a redundant
-    //      filter here to ensure they get stripped out
-    //      we could take the logic in generateSearchUrl and move it here to create the "proper" list of keys, then re-use
+    //      filter here to ensure they get stripped out using serverSourceKeyList
 
     const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r, gsStore));
 
