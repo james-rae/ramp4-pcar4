@@ -1,12 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import type {
-    CustomSearchSource,
-    GeoSearchConfig,
-    MapExtentFilter,
-    QueryFilters,
-    SearchResultItem
-} from '../definitions';
+import type { CustomSearchSource, GeoSearchConfig, QueryFilters, SearchResultItem } from '../definitions';
 import type { ProvCode, ProvinceInfo, SourceInfo, SourceKey } from '../dov-tools';
 import { fsaToProvLookup, provinceData, sourceNameData } from '../dov-tools';
 import {
@@ -17,6 +11,7 @@ import {
     makeSRI,
     searchOrchestrator
 } from '../search-logic';
+import type { Extent } from '@/geo/api';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
     /**
@@ -31,7 +26,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     /**
      * State of the "results in the map extent" filter check
      */
-    const resultsVisible = ref<boolean>(false);
+    const filterByExtent = ref<boolean>(false);
 
     /**
      * What the user has typed in the search box. Not cleaned up
@@ -201,7 +196,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     function setProvince(newProvince: ProvCode): void {
         queryParams.value.province = newProvince || '..';
         // run query after province filter changes
-        runQueryOnUI(false);
+        runQueryOnUI();
     }
 
     /**
@@ -211,7 +206,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     function setSource(newSource: SourceKey): void {
         queryParams.value.source = newSource || '..';
         // run query after type filter changes
-        runQueryOnUI(false);
+        runQueryOnUI();
     }
 
     /**
@@ -221,7 +216,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         // do this in combo method to avoid re-running the query twice
         queryParams.value.province = '..';
         queryParams.value.source = '..';
-        runQueryOnUI(false);
+        runQueryOnUI();
     }
 
     /**
@@ -238,30 +233,39 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         runQueryOnUI();
     }
 
-    // TODO rename to setMapExtentFilter
     /**
      * Toggle map extent filter.
      *
      * @function setMapExtent
      * @param {MapExtentFilter} mapExtent current map extent info
      */
-    function setMapExtent(mapExtent: MapExtentFilter): void {
-        // TODO revist this whole method & usage
+    function setMapExtent(mapExtent: Extent | undefined): void {
+        if (filterByExtent.value) {
+            if (mapExtent && mapExtent.sr?.wkid !== 4326) {
+                throw new Error('an extent that was not projected to wkid 4326 was passed to the geosearch store');
+            }
 
-        // if results should be filtered by current map view
-        if (mapExtent.visible !== undefined) {
-            resultsVisible.value = mapExtent.visible;
-        }
-        // re-project current extent object with lat/lon WKID number
-        // NOTE: after removal of geoapi, the projection code is now accessed via the instance api.
-        //       since no one could answer if we are allowed to reference the api in the store, we instead
-        //       have the caller pre-project to lat long and add a rule that only lat long extents
-        //       can be provided to the store.
+            queryParams.value.extent = mapExtent;
 
-        if (mapExtent.extent.sr.wkid !== 4326) {
-            throw new Error('an extent that was not projected to wkid 4326 was passed to the geosearch store');
+            // re-run query
+            runQueryOnUI();
         }
-        queryParams.value.extent = mapExtent.extent;
+    }
+
+    /**
+     * Toggle map extent filter.
+     *
+     * @function setMapExtent
+     * @param {MapExtentFilter} mapExtent current map extent info
+     */
+    function setMapExtentCheckbox(toggleValue: boolean): void {
+        filterByExtent.value = toggleValue;
+
+        if (!toggleValue) {
+            // if turned off, remove the extent from the filter
+            queryParams.value.extent = undefined;
+        }
+
         // run query after toggling map extent filters
         runQueryOnUI();
     }
@@ -307,7 +311,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                 provCode = 'NT';
             }
         } else {
-            provCode = fsaToProvLookup[firstLetter];
+            provCode = fsaToProvLookup[firstLetter] || '..';
         }
 
         return abbrToProvince(provCode);
@@ -315,19 +319,15 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
     /**
      * Runs the geosearch query based on what is on screen / in store, and updates the screen and store as the query runs
-     *
-     * @param {boolean} forceReRun whether to force the server query (i.e. the typed-in search) to run again
      */
-    function runQueryOnUI(forceReRun?: boolean): void {
-        // TODO do we need force rerun now that provs dont wait for async load?
-
+    function runQueryOnUI(): void {
         // flag fun
         failedService.value = false;
         loadingResults.value = true;
 
         // Replace bad characters with empty string because the default geocratis service
         // returns rubbish results if any of these characters are used, so we ignore them.
-        // TODO there is some display when a search term has a these weird values. Make sure this is still getting pinged
+
         const cleanedSearchVal = cleanSearchTerm(searchVal.value);
         if (!cleanedSearchVal) {
             searchResults.value = [];
@@ -337,7 +337,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         } else {
             // run new query if different search term is entered
 
-            if (cleanedSearchVal !== lastSearchVal.value || forceReRun) {
+            if (cleanedSearchVal !== lastSearchVal.value) {
                 searchOrchestrator(cleanedSearchVal, useGeosearchStore()).then(searchResult => {
                     // TODO do we need a "this is actually the most recent search" timestamp thing here?
 
@@ -373,7 +373,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
     return {
         queryParams,
-        resultsVisible,
+        filterByExtent,
         searchVal,
         searchRegex,
         lastSearchVal,
@@ -396,6 +396,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
         setSource,
         setSearchTerm,
         setMapExtent,
+        setMapExtentCheckbox,
         sourceKeyToName,
         clearProvSourceFilters
     };

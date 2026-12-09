@@ -5,8 +5,8 @@
                 ><input
                     type="checkbox"
                     class="border-2 mx-8 border-gray-600 cursor-pointer"
-                    :checked="resultsVisible"
-                    @change="updateMapExtent(($event.target as HTMLInputElement).checked)"
+                    :checked="filterByExtent"
+                    @change="updateExtentFilter(($event.target as HTMLInputElement).checked)"
                     @keypress.enter.prevent
                 />{{ t('geosearch.visible') }}</label
             >
@@ -18,7 +18,7 @@
 import { GlobalEvents } from '@/api/internal';
 import type { InstanceAPI } from '@/api/internal';
 import type { Extent } from '@/geo/api';
-import { useGeosearchStoreOld } from '../store';
+import { useGeosearchStore } from '../store';
 import { debounce } from 'es-toolkit/function';
 
 import { computed, inject, onBeforeUnmount, onMounted } from 'vue';
@@ -26,51 +26,44 @@ import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
 const iApi = inject('iApi') as InstanceAPI;
-const geosearchStore = useGeosearchStoreOld();
+const geosearchStore = useGeosearchStore();
 
-const resultsVisible = computed<boolean>(() => geosearchStore.resultsVisible);
+const filterByExtent = computed<boolean>(() => geosearchStore.filterByExtent);
 
+/**
+ * Handles when user moves map
+ */
 const onMapExtentChange = debounce((newExtent: Extent) => {
-    latLongExtent(newExtent).then((e: Extent) => {
-        setMapExtent({
-            extent: e,
-            visible: resultsVisible.value
+    if (filterByExtent.value) {
+        latLongExtent(newExtent).then((e: Extent) => {
+            geosearchStore.setMapExtent(e);
         });
-    });
+    }
 }, 300);
-
-const setMapExtent = (mapExtent: any) => {
-    geosearchStore.setMapExtent(mapExtent);
-};
 
 // Computes the extent information.
 const latLongExtent = async (ext: Extent): Promise<Extent> => {
     if (ext.sr.wkid === 4326) {
         return ext;
     } else {
-        // var needed to get around casting complaints with async syntax
-        const pExt = await iApi.geo.proj.projectGeometry(4326, ext);
-        return pExt as Extent;
+        return iApi.geo.proj.projectGeometry(4326, ext) as Promise<Extent>;
     }
 };
 
-// Called when the checkbox is pressed. Updates the geosearch extent.
-const updateMapExtent = (visible: boolean): void => {
-    latLongExtent(iApi.geo.map.getExtent()).then(e => {
-        setMapExtent({
-            extent: e,
-            visible: visible
+/**
+ * Called when the checkbox is pressed. Updates the geosearch extent.
+ */
+const updateExtentFilter = (visible: boolean): void => {
+    geosearchStore.setMapExtentCheckbox(visible);
+
+    if (visible) {
+        latLongExtent(iApi.geo.map.getExtent()).then(e => {
+            geosearchStore.setMapExtent(e);
         });
-    });
+    }
 };
 
 onMounted(() => {
-    // TODO decide if this event handler should go into the default ramp events, or remain as hard-bound to geosearch.
-    //      hard-bound means no one outside can un-hook and replace with a different reaction.
-    //      going default means the handler function needs to be public / on the geosearch api.
-    //      ^ not entirely true. a person can still unhook the event, however our public documentation will
-    //        have no mention of the event handler name. A person would need to discover it.
-    // TODO also consider if this handler requires debounce because MAP_EXTENTCHANGE fires at a high rate
     iApi.event.on(GlobalEvents.MAP_EXTENTCHANGE, onMapExtentChange, 'geosearch_map_extent');
 });
 

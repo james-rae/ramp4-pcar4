@@ -45,7 +45,7 @@ function generateSearchUrl(
     const searchFlav = termMetadata.flav;
 
     const searchTerm: string =
-        searchFlav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.cleanTerm;
+        searchFlav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.parsedTerm;
 
     // if FSA or NTS, we only want those results.
     const fancyKeys =
@@ -276,14 +276,13 @@ export function makeSearchHighlightRegex(searchTerm: string): string {
  * @param serviceSources
  */
 function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>): SearchTermMetadata {
-    let cleanedInput: string;
+    let parsedInput: string;
     let searchFlav: FlavourKey = 'nme';
     let resultLat: number = 0;
     let resultLon: number = 0;
 
-    // TODO want to get rid of the * being appended. new service doesn't care / doesn't like
     const latLngRegDD =
-        /^[-+]?([1-8]?\d(\.\d+)?|90(\.0+)?)(\s*[,|;\s]\s*)[-+]?(180(\.0+)?|((1[0-7]\d)|([1-9]?\d))(\.\d+)?)[*]$/;
+        /^[-+]?([1-8]?\d(\.\d+)?|90(\.0+)?)(\s*[,|;\s]\s*)[-+]?(180(\.0+)?|((1[0-7]\d)|([1-9]?\d))(\.\d+)?)$/;
     const ntsReg = /^\d{2,3}[A-P]/;
     const fsaReg = /^[ABCEGHJKLMNPRSTVXY]\d[A-Z]/;
 
@@ -291,13 +290,11 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
         // Lat/Long search in decimal degrees format
         searchFlav = 'llg';
 
-        // search inputs have a "*" snuck onto them. the slice chops it off
-        // TODO ideally the slice should go away
-        cleanedInput = searchTerm.slice(0, -1);
+        parsedInput = searchTerm;
 
         // remove extra spaces and delimiters (the filter). convert string numbers to floaty numbers
         // this will be [Latitude, Longitude], which is [y, x] so be careful!
-        const coords = cleanedInput
+        const coords = parsedInput
             .split(/[\s|,|;|]/)
             .filter(n => !isNaN(n as any) && n !== '')
             .map(n => parseFloat(n));
@@ -308,7 +305,7 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
         // FSA search (postal area code)
         searchFlav = 'fsa';
 
-        cleanedInput = searchTerm.substring(0, 3).toUpperCase();
+        parsedInput = searchTerm.substring(0, 3).toUpperCase();
     } else if (ntsReg.test(searchTerm) && serviceSources.includes('nts')) {
         // NTS search
 
@@ -322,14 +319,14 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
         // front pad 0 if NTS starts with two digits
         // query = isNaN(parseInt(query[2])) ? '0' + query : query;
 
-        cleanedInput = searchTerm.substring(0, 6).toUpperCase();
+        parsedInput = searchTerm.substring(0, 6).toUpperCase();
     } else {
         // just searching on the text input. encode for web
 
-        cleanedInput = encodeURIComponent(searchTerm.trim());
+        parsedInput = encodeURIComponent(searchTerm.trim());
     }
 
-    return { flav: searchFlav, cleanTerm: cleanedInput, lat: resultLat, lon: resultLon };
+    return { flav: searchFlav, parsedTerm: parsedInput, lat: resultLat, lon: resultLon };
 }
 
 function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore): SearchResultItem {
@@ -443,7 +440,6 @@ export function filterResults(searchFilter: QueryFilters, data: Array<SearchResu
         // ensure bbox boundaries are within the current map extent properties
         const extent = searchFilter.extent;
 
-        // TODO this logic only works if the extent is in latlon. validate we're passing in a smart param
         // TODO this logic forces bbox to be entirely in view. supporting partial match makes more sense i think. maybe center point in extent is easy compromise?
         //      doing center could mean then projecting it and using map's extent, which is more accurate than mapext projected to latlon
         data = data.filter(
@@ -475,7 +471,7 @@ export function filterResults(searchFilter: QueryFilters, data: Array<SearchResu
 /**
  * Executes a search, collects data from all valid sources, sorts based on rules.
  * Does not filter the result.
- * @param searchTerm what the user typed
+ * @param searchTerm what the user typed, pre-cleaned up ( using cleanSearchTerm() )
  * @param gsStore access to the geosearch store
  * @param sourceOverride allows an API call to use a different set of service sources than what the config dictated
  * @returns
@@ -485,8 +481,6 @@ export async function searchOrchestrator(
     gsStore: GeosearchStore,
     sourceOverride?: Array<SourceKey>
 ): Promise<QueryResponse> {
-    // TODO validate that searchterm is already being trimmed. if not, trim it here
-
     // check out our search term
     const inspectorResult = inspectSearchTerm(searchTerm, gsStore.serviceSources);
 
@@ -502,6 +496,7 @@ export async function searchOrchestrator(
 
     // TODO since the service seems to be flakey on returning sources not in the keys param, may need a redundant
     //      filter here to ensure they get stripped out
+    //      we could take the logic in generateSearchUrl and move it here to create the "proper" list of keys, then re-use
 
     const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r, gsStore));
 

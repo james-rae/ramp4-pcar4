@@ -15,9 +15,6 @@ interface ExternalQueryFilter {
 }
 
 export class GeosearchAPI extends FixtureInstance {
-    // method to run a search and have it update in ramp
-    // would just take query string i guess?  leave the other stuff as is.
-
     /**
      * Runs a search independent of what is on the screen (with exception of map extent if that option is activated)
      * @param searchTerm
@@ -53,4 +50,12 @@ export class GeosearchAPI extends FixtureInstance {
             serverFailed: rawResult.serverFailed
         };
     }
+
+    // TODO
+    // potential other additions:
+    // - a setSearchTerm that injects new text into the panel (works by updating the search term in the store)
+    // - a getResults that returns the cached result that is on-screen.
+    //   - could have flag for all or filtered.
+    //   - could make fancy logic to use the "loading" flag in the store as a promise blocker/unblocker
+    // - add a custom source
 }

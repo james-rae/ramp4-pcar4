@@ -21,9 +21,9 @@ export interface SearchTermMetadata {
     flav: FlavourKey;
 
     /**
-     * The term with any text cleanup
+     * The term with any parsing based on special formats
      */
-    cleanTerm: string;
+    parsedTerm: string;
 
     /**
      * The lat of search term as a number, if the term was a lat/lon.  Zero otherwise.
@@ -213,21 +213,6 @@ export interface QueryFilters {
      * Filter results to this extent.
      */
     extent?: Extent;
-}
-
-// TODO smarter to combine this with QueryFilters above? seems this and extent: Extent|undefined serve the same purpose
-/**
- * Parameters for the map extent filter
- */
-export interface MapExtentFilter {
-    /**
-     * The extent to filter against
-     */
-    extent: Extent;
-    /**
-     * If we are filtering against what is visible on the map
-     */
-    visible: boolean;
 }
 
 export interface GeoSearchConfig {

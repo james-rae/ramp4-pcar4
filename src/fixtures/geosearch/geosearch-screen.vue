@@ -78,9 +78,9 @@ import type { InstanceAPI, PanelInstance } from '@/api';
 import { GlobalEvents } from '@/api';
 import { Polygon, SpatialReference } from '@/geo/api';
 import { useGeosearchStore } from './store/index';
-import GeosearchBar from './search-bar.vue';
-import GeosearchTopFilters from './top-filters.vue';
-import GeosearchBottomFilters from './bottom-filters.vue';
+import GeosearchBar from './components/search-bar.vue';
+import GeosearchTopFilters from './components/top-filters.vue';
+import GeosearchBottomFilters from './components/bottom-filters.vue';
 import LoadingBar from './components/loading-bar.vue';
 
 import { useI18n } from 'vue-i18n';
