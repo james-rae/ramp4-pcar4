@@ -11,7 +11,7 @@
                 <option value="" disabled hidden v-truncate>
                     {{ t('geosearch.filters.province') }}
                 </option>
-                <option v-for="province in provinces" v-bind:key="province.code" v-truncate>
+                <option v-for="province in provinces" v-bind:key="province.code" :value="province.code" v-truncate>
                     {{ province.name }}
                 </option>
             </select>
@@ -27,7 +27,7 @@
                 <option value="" disabled hidden>
                     {{ t('geosearch.filters.source') }}
                 </option>
-                <option v-for="s in sources" :key="s.code">
+                <option v-for="s in sources" :key="s.code" :value="s.code" v-truncate>
                     {{ s.name }}
                 </option>
             </select>

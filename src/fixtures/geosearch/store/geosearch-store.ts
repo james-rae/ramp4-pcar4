@@ -104,7 +104,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      */
     const sourceList = computed<Array<SourceInfo>>(() =>
         sourceNameData[gsLang.value]
-            .filter(s => serviceSources.value.includes(s.code))
+            .filter(s => s.code === '..' || serviceSources.value.includes(s.code))
             .concat(
                 customSources.value.map(cs => {
                     const bestName = cs.sourceName || cs.catName;

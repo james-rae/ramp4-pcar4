@@ -42,13 +42,13 @@ function generateSearchUrl(
     sources: Array<SourceKey>
 ): string {
     const baseUrl = gsStore.serviceUrl;
-    const searchFlav = termMetadata.flav;
 
     const searchTerm: string =
-        searchFlav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.parsedTerm;
+        termMetadata.flav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.parsedTerm;
 
     //  then turn into comma delim string
     const fancyKeys = sources.join(',');
+    console.log('keys for url: ' + fancyKeys, sources);
 
     return baseUrl + '?q=' + searchTerm + '&lang=' + gsStore.gsLang + '&keys=' + fancyKeys;
 }
@@ -135,6 +135,18 @@ function levenshteinDistance(goalText: string, testText: string): number {
         }
     }
     return levDistance[testText.length][goalText.length];
+}
+
+/**
+ * Returns true if an item meets our display quality standards
+ */
+function qualityServerResult(item: SearchResultItem): boolean {
+    if (item.source === 'locate' && item.category === 'Intersection') {
+        // Intersection is same in both langs
+        return false;
+    }
+
+    return true;
 }
 
 /**
@@ -326,23 +338,52 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
     return { flav: searchFlav, parsedTerm: parsedInput, lat: resultLat, lon: resultLon };
 }
 
+// ville matches city and town. municipality is same in both langs.  Country is same in both langs.
+// TODO find french of Township
+// TODO maybe add per-source restrictions. would make faster.
+//      - locate : 'City Of ', 'Ville Of ', 'Township Of ', 'Municipality Of ', 'Town Of '
+//      - geonames: 'County of ' <-- notice lower case "of"
+const redundantNamePrefixes = ['City Of ', 'Ville Of ', 'Township Of ', 'Municipality Of ', 'Town Of ', 'County of '];
+
+/**
+ * Converts a result from geolocate server to our standard format. Attempts to handle a lot of
+ * the inconsistency of result formats.
+ */
 function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore): SearchResultItem {
+    // geonames can have a "location" sitting in the tag value. for fun!
+    const enhancedName =
+        glsr.key === 'geonames' && Array.isArray(glsr.tag) && glsr.tag.length
+            ? glsr.name + ', ' + glsr.tag[0]
+            : glsr.name;
+
+    // remove any overly-verbal prefixes from the value
+    // TODO is there a smarter / more efficient way to do this? Prob a nothingburger overall, but looks ugly
+    // TODO might need to make case in-sensitive??  see comments on redundantNamePrefixes above
+    const strippedName = redundantNamePrefixes.reduce(
+        (nameInProgress, termToRemove) => nameInProgress.replaceAll(termToRemove, ''),
+        enhancedName
+    );
+
     // names can sometimes have extra locations tacked on.
     // TODO might need to parse the weird unicode stuff out of the original name
     //      it might work on its own (browser will auto-parse)
     //      if we need to do it manually, looks like .normalize("NFD") is the call
-    const splitName = glsr.name.split(', ');
-
-    // TODO consider if we want to remove the redundant words from addresses.
-    //      e.g. turn "City Of Kingston" into "Kingston".
-    //      Might want to apply this in the flavour/key block below, as we only want to do this on certain result types.
-    //      Alternately, make the targeting more specific:  'City Of ', 'Township Of ', 'Municipality Of '
-    //      + french versions, possibly there are more?  'Ville Of '
-    // city.split(' Of ').pop(),
+    const splitName = strippedName.split(', ');
 
     // TODO sometimes the 3rd name is a province, which we don't want. Have code to hunt and reduce to empty string?
     //      it can also happen in the 2nd name in certain records.
     // TODO we also see some weird results like "Manitoba (Town)", where its combining the province and the category
+
+    // check for "Province (Category)" entry
+    const categoryPattern = ' (' + glsr.category + ')';
+    splitName.forEach((individualSplit, i) => {
+        if (individualSplit.endsWith(categoryPattern)) {
+            const withoutCategory = individualSplit.slice(0, -categoryPattern.length);
+            // TODO if glsr missing province, add remaining thing.
+            // TODO if glsr has province, see if remaining thing matches, remove if so.
+            splitName[i] = withoutCategory;
+        }
+    });
 
     let resFlav: FlavourKey = 'nme';
     const srvKey = glsr.key;
@@ -498,6 +539,7 @@ export async function searchOrchestrator(
 
     const [rErr, serverResultRaw] = await to(jsonRequest(url));
 
+    console.log('geolocate server result:');
     console.log(serverResultRaw);
 
     if (rErr || !Array.isArray(serverResultRaw)) {
@@ -509,7 +551,7 @@ export async function searchOrchestrator(
     // TODO since the service seems to be flakey on returning sources not in the keys param, may need a redundant
     //      filter here to ensure they get stripped out using serverSourceKeyList
 
-    const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r, gsStore));
+    const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r, gsStore)).filter(sri => qualityServerResult(sri));
 
     // TODO consider the "fsa special service lookup" here. Check if FSA mode and special service is configured.
     //      alternately, if we think the new service has good enough bbox for fsa, can sunset that lookup
