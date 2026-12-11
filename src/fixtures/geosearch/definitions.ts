@@ -141,6 +141,16 @@ export interface SearchResultItem {
     bbox: BoundingBox;
 
     /**
+     * Latitude value
+     */
+    lat: number;
+
+    /**
+     * Longitude value
+     */
+    lon: number;
+
+    /**
      * What the source of this entry was
      */
     flav: FlavourKey;

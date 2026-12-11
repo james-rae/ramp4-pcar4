@@ -121,11 +121,13 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      */
     function initService(lang: string, config: GeoSearchConfig = {}) {
         gsLang.value = lang as 'en' | 'fr';
-        // TODO solidify the name, add to schema as optional
-        // TODO add some logic to add the trailing `/` if its missing.
+
         serviceUrl.value = config.serviceUrl || 'https://geolocator.api.geo.ca/';
 
-        // TODO solidify the name, add to schema as optional
+        if (serviceUrl.value.at(-1) !== '/') {
+            serviceUrl.value = serviceUrl.value + '/';
+        }
+
         // TODO decide what we want as default.  Add OSM?
         // ['latlon', 'fsa', 'nts', 'geonames', 'locate']
         serviceSources.value = config.settings?.serviceSources ?? [
@@ -169,6 +171,8 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                                     // cheating. we can't know 3rd party sources at compile time so force the "its a key"
                                     src.sourceName as SourceKey,
                                     item.bbox,
+                                    (item.bbox[1] + item.bbox[3]) / 2,
+                                    (item.bbox[0] + item.bbox[2]) / 2,
                                     src.catName,
                                     0,
                                     '',
@@ -344,7 +348,6 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                     savedResults.value = searchResult.results;
 
                     // replace old saved results
-                    // TODO revist what we're doing with the queryfilters object
 
                     const filteredData = filterResults(
                         // @ts-expect-error it will not respect that it is the same interface, despite being the same interface.

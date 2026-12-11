@@ -82,6 +82,8 @@ export function makeSRI(
     flav: FlavourKey,
     source: SourceKey,
     bbox: BoundingBox,
+    lat: number,
+    lon: number,
     category: string,
     rampOrder?: number,
     minorLoc?: string,
@@ -92,6 +94,8 @@ export function makeSRI(
         name,
         category,
         bbox,
+        lat,
+        lon,
         flav,
         source,
         minorLoc: minorLoc || '',
@@ -144,6 +148,12 @@ function qualityServerResult(glsr: GeoLocatorServiceResult, serverSources: Array
         // Intersection is same in both langs
         return false;
     }
+
+    // TODO address filter
+    //      not sure how we want to proceed with new service
+    //      if going by old rules, we would remove any records where key = 'locate' and category != 'Street' or 'Rue'
+    //      maybe make this a flag??
+    //      for now, show everything except Intersection (which we're culling above)
 
     // the server has the habit of returning sources we didn't ask for. so we need to do their job and filter here
     if (!serverSources.includes(glsr.key)) {
@@ -422,7 +432,6 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         // TODO figure out how 'address' flavour will work with new service.
         //      would this be anything that comes from locate and osm?  if a user wants to block addresses they can remove locate service source?
         //      looking at old version, all it really did was change the category name to `Street Address` / `Adresse Municipale`
-        //      there was also filtering out anything from locate that was not a Street. This will now be considered in filterResults()
     }
 
     return makeSRI(
@@ -430,6 +439,8 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         resFlav,
         glsr.key,
         glsr.bbox || fakeBBox(glsr.lng, glsr.lat, 0.02),
+        glsr.lat || 0,
+        glsr.lng || 0,
         glsr.category,
         0,
         splitName[1] || '',
@@ -459,6 +470,8 @@ function makeSpecialResults(
             'llg',
             'latlon',
             fakeBBox(searchMetadata.lon, searchMetadata.lat, 0.015),
+            searchMetadata.lat,
+            searchMetadata.lon,
             // same string for both langs, nice!
             'Latitude/Longitude',
             -1
@@ -494,25 +507,17 @@ function makeSpecialResults(
 }
 
 /**
- * Helper function that filters based on query parameters.
- *
- * @param {Boolean} visibleOnly Apply map extent filters
- * @param {QueryFilters}  queryParams Contains which filter to process
- * @param {Array<SearchResultItem>}   data        An array of results from the query
+ * Helper function that filters results based on query parameters.
  */
 export function filterResults(searchFilter: QueryFilters, data: Array<SearchResultItem>): Array<SearchResultItem> {
     if (searchFilter.extent) {
         // ensure bbox boundaries are within the current map extent properties
         const extent = searchFilter.extent;
 
-        // TODO this logic forces bbox to be entirely in view. supporting partial match makes more sense i think. maybe center point in extent is easy compromise?
-        //      doing center could mean then projecting it and using map's extent, which is more accurate than mapext projected to latlon
+        // NOTE: prior to the big refactor, this filter would only accept results whos .bbox was entirely contained
+        //       in the filter extent. Have relaxed it to be the centroid within the filter extent.
         data = data.filter(
-            r =>
-                r.bbox[0] <= extent.xmax &&
-                r.bbox[1] <= extent.ymax &&
-                r.bbox[2] >= extent.xmin &&
-                r.bbox[3] >= extent.ymin
+            r => r.lon <= extent.xmax && r.lat <= extent.ymax && r.lon >= extent.xmin && r.lat >= extent.ymin
         );
     }
 
@@ -522,12 +527,6 @@ export function filterResults(searchFilter: QueryFilters, data: Array<SearchResu
 
         data = data.filter(r => r.province?.code === searchFilter.province);
     }
-
-    // TODO address filter
-    //      not sure how we want to proceed with new service
-    //      if going by old rules, we would remove any records where source = 'locate' and category != 'Street' or 'Rue'
-    //      maybe make this a flag??
-    //      suggest for now having all records, see how polluted the results get
 
     if (searchFilter.source && searchFilter.source !== '..') {
         data = data.filter(r => r.source === searchFilter.source);
