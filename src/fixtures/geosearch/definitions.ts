@@ -59,7 +59,7 @@ export interface GeoLocatorServiceResult {
 
     lat: number;
 
-    lon: number;
+    lng: number;
 
     bbox: BoundingBox | null;
 
@@ -120,11 +120,6 @@ export interface CustomSearchSource {
 
     onSearch: (term: string) => Promise<SearchResultItem[]>;
 }
-
-/**
- * used for injecting the desired code in the fsa query url
- */
-export const FSATOKEN = '~FSA~';
 
 /**
  * Individual search result thing
@@ -225,9 +220,6 @@ export interface GeoSearchConfig {
      * Custom search sources
      */
     customSources?: Array<CustomSearchSource>;
-
-    // TODO still support?
-    fsaBoundaries?: { serviceUrl: string; keyField: string };
 
     settings?: {
         /**

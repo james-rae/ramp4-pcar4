@@ -65,35 +65,19 @@ A `settings` object enables additional fixture customization:
 - `categories: string[]`, filter by [concise type](https://geogratis.gc.ca/services/geoname/en/codes/concise.json) or street address ('ADDR') when using the Geoname service
 - `sortOrder: string[]`, order search results based on category types, where missing types are appended to the bottom of the sorted list
 - `disabledSearchTypes: string[]`, omit results for given [search types](#supported-search-types) (`LAT/LNG`, `FSA`, and `NTS`)
-- `maxResults: number`, specifies the maximum number of results from a query
-- `officialOnly: boolean`, results only use official names for geographic names
 
-The geogratis service for FSA results does not provide boundaries. An additional service can be defined to provide this. The service must conform to the following:
 
-- Be an ArcGIS Server `Feature Layer` on a `MapServer`
-- Have one feature per FSA
-- The feature geometry is a polygon enclosing the area. We recommend low fidelity shapes (bounding box or minimal outline)
-- Has a field that contains the FSA code in uppercase
 
-The service can be defined in the `fsaBoundaries` config object.
-
-- `serviceUrl`: Path to the FSA boundary service. Should include the layer index and end there. Setting to an empty string will turn off any special FSA lookups.
-- `keyField`: The field name containing the FSA code.
 
 An example of a configured Geosearch panel is below
 
 ```js
 geosearch: {
-    settings: {
-        categories: ['CITY', 'TOWN', 'VILG', 'ADDR'],
-        sortOrder: ['TOWN', 'CITY'],
-        disabledSearchTypes: ['FSA'],
-        maxResults: 20
-    },
-    fsaBoundaries: {
-        serviceUrl: 'https://funserver.com/fsaservice/mapserver/2',
-        keyField: 'FSACODE'
+    settings: {        
+        sortOrder: ['Town', 'City'],
+        disabledSearchTypes: ['FSA'],        
     }
+
 }
 ```
 

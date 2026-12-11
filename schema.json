@@ -302,33 +302,10 @@
                 "panelTeleport": {
                     "$ref": "#/$defs/panelTeleport"
                 },
-                "fsaBoundaries": {
-                    "type": "object",
-                    "properties": {
-                        "serviceUrl": {
-                            "type": "string",
-                            "default": "",
-                            "description": "Endpoint url for an FSA boundary service. ArcServer feature endpoint (e.g. serverpath/service/3/ ). If not provided, will just zoom to the center."
-                        },
-                        "keyField": {
-                            "type": "string",
-                            "default": "",
-                            "description": "Field containing FSA value in the boundary service. Ignored if no service is provided."
-                        }
-                    },
-                    "description": "Optional lookup for FSA boundary locations."
-                },
+
                 "settings": {
                     "type": "object",
                     "properties": {
-                        "categories": {
-                            "type": "array",
-                            "items": {
-                                "type": "string"
-                            },
-                            "default": [],
-                            "description": "Filter the search results based on the type of the geographical names. Allowed values can be found here (if using the Canadian GeoNames Search Service API): http://geogratis.gc.ca/services/geoname/en/codes/concise. Street address type ('ADDR') is also valid."
-                        },
                         "sortOrder": {
                             "type": "array",
                             "items": {

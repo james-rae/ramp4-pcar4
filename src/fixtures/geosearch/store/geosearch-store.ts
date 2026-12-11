@@ -180,20 +180,6 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                 };
             });
         }
-
-        // TODO if we support FSA lookup, init it here (maybe add the url to the store)
-
-        // construct a query url with a token for the FSA
-
-        /*
-        let fsaUrl = '';
-        const fsaLookup: any = uConfig?.fsaBoundaries;
-        if (fsaLookup && fsaLookup.serviceUrl) {
-            const fsaField = fsaLookup.keyField || 'CFSAUID';
-
-            fsaUrl = `${fsaLookup.serviceUrl}/query/?where=${fsaField}%3D'${FSATOKEN}'&outFields=${fsaField}&returnGeometry=true&f=json`;
-        }
-        */
     }
 
     /**
@@ -307,6 +293,8 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      * @param fsa three-char FSA
      */
     function fsaToProvince(fsa: string): ProvinceInfo {
+        // NOTE this really isn't used anymore, since the new fsa server source provides province.
+        //      could delete, could keep as it might be useful somehow?
         let provCode: ProvCode;
 
         const fancyFSA = fsa.toUpperCase();

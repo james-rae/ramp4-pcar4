@@ -48,7 +48,6 @@ function generateSearchUrl(
 
     //  then turn into comma delim string
     const fancyKeys = sources.join(',');
-    console.log('keys for url: ' + fancyKeys, sources);
 
     return baseUrl + '?q=' + searchTerm + '&lang=' + gsStore.gsLang + '&keys=' + fancyKeys;
 }
@@ -140,9 +139,14 @@ function levenshteinDistance(goalText: string, testText: string): number {
 /**
  * Returns true if an item meets our display quality standards
  */
-function qualityServerResult(item: SearchResultItem): boolean {
-    if (item.source === 'locate' && item.category === 'Intersection') {
+function qualityServerResult(glsr: GeoLocatorServiceResult, serverSources: Array<SourceKey>): boolean {
+    if (glsr.key === 'locate' && glsr.category === 'Intersection') {
         // Intersection is same in both langs
+        return false;
+    }
+
+    // the server has the habit of returning sources we didn't ask for. so we need to do their job and filter here
+    if (!serverSources.includes(glsr.key)) {
         return false;
     }
 
@@ -290,6 +294,8 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
     let resultLat: number = 0;
     let resultLon: number = 0;
 
+    searchTerm = searchTerm.toUpperCase();
+
     const latLngRegDD =
         /^[-+]?([1-8]?\d(\.\d+)?|90(\.0+)?)(\s*[,|;\s]\s*)[-+]?(180(\.0+)?|((1[0-7]\d)|([1-9]?\d))(\.\d+)?)$/;
     const ntsReg = /^\d{2,3}[A-P]/;
@@ -314,7 +320,7 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
         // FSA search (postal area code)
         searchFlav = 'fsa';
 
-        parsedInput = searchTerm.substring(0, 3).toUpperCase();
+        parsedInput = searchTerm.substring(0, 3);
     } else if (ntsReg.test(searchTerm) && serviceSources.includes('nts')) {
         // NTS search
 
@@ -328,7 +334,7 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
         // front pad 0 if NTS starts with two digits
         // query = isNaN(parseInt(query[2])) ? '0' + query : query;
 
-        parsedInput = searchTerm.substring(0, 6).toUpperCase();
+        parsedInput = searchTerm.substring(0, 6);
     } else {
         // just searching on the text input. encode for web
 
@@ -370,18 +376,39 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
     //      if we need to do it manually, looks like .normalize("NFD") is the call
     const splitName = strippedName.split(', ');
 
-    // TODO sometimes the 3rd name is a province, which we don't want. Have code to hunt and reduce to empty string?
-    //      it can also happen in the 2nd name in certain records.
-    // TODO we also see some weird results like "Manitoba (Town)", where its combining the province and the category
+    /**
+     * Our tracker to find a valid province for the result
+     */
+    let provObject: ProvinceInfo | undefined = glsr.province ? gsStore.nameToProvince(glsr.province) : undefined;
 
-    // check for "Province (Category)" entry
+    // Handle: a split name that is a Province or a split name with the "Province (Category)" format.
+    //         also if record was missing province field, try to use above to derive it
     const categoryPattern = ' (' + glsr.category + ')';
     splitName.forEach((individualSplit, i) => {
-        if (individualSplit.endsWith(categoryPattern)) {
-            const withoutCategory = individualSplit.slice(0, -categoryPattern.length);
-            // TODO if glsr missing province, add remaining thing.
-            // TODO if glsr has province, see if remaining thing matches, remove if so.
-            splitName[i] = withoutCategory;
+        // skip the first item. that is the name and shouldn't be messed with.
+        if (i > 0) {
+            let modifiedName = individualSplit;
+
+            if (individualSplit.endsWith(categoryPattern)) {
+                // chop off the (Category) part.
+                modifiedName = individualSplit.slice(0, -categoryPattern.length);
+            }
+
+            if (!provObject) {
+                // the server record is missing province, see if our modified name is a province name.
+                // we either get a hit, or provObject remains undefned.
+                provObject = gsStore.nameToProvince(modifiedName);
+            }
+
+            if (modifiedName === provObject?.name) {
+                // our modified name is a province. we dont want to display it (its already shown with prov abbr)
+                modifiedName = '';
+            }
+
+            // if we made changes, update the original array value
+            if (modifiedName !== individualSplit) {
+                splitName[i] = modifiedName;
+            }
         }
     });
 
@@ -402,12 +429,12 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         splitName[0] || '',
         resFlav,
         glsr.key,
-        glsr.bbox || fakeBBox(glsr.lon, glsr.lat, 0.02),
+        glsr.bbox || fakeBBox(glsr.lng, glsr.lat, 0.02),
         glsr.category,
         0,
         splitName[1] || '',
         splitName[2] || '',
-        gsStore.nameToProvince(glsr.province)
+        provObject
     );
 }
 
@@ -522,6 +549,8 @@ export async function searchOrchestrator(
     gsStore: GeosearchStore,
     sourceOverride?: Array<SourceKey>
 ): Promise<QueryResponse> {
+    let serverIsToast = false;
+
     // check out our search term
     const inspectorResult = inspectSearchTerm(searchTerm, gsStore.serviceSources);
 
@@ -545,16 +574,14 @@ export async function searchOrchestrator(
     if (rErr || !Array.isArray(serverResultRaw)) {
         // server can return a valid response when a problem happens; often an object with a message property
         console.error('GeoLocate service failed: ', rErr || serverResultRaw);
-        return { serverFailed: true, results: [] };
+        serverIsToast = true;
     }
 
-    // TODO since the service seems to be flakey on returning sources not in the keys param, may need a redundant
-    //      filter here to ensure they get stripped out using serverSourceKeyList
-
-    const serverResult = serverResultRaw.map(r => convertGLSRtoSRI(r, gsStore)).filter(sri => qualityServerResult(sri));
-
-    // TODO consider the "fsa special service lookup" here. Check if FSA mode and special service is configured.
-    //      alternately, if we think the new service has good enough bbox for fsa, can sunset that lookup
+    const serverResult = serverIsToast
+        ? []
+        : serverResultRaw!
+              .filter(glsr => qualityServerResult(glsr, serverSourceKeyList))
+              .map(r => convertGLSRtoSRI(r, gsStore));
 
     // hit any custom sources
     // use searchTerm, not cleanTerm, since the clean one is web-encoded
@@ -570,6 +597,6 @@ export async function searchOrchestrator(
 
     return {
         results: sortedResults,
-        serverFailed: false
+        serverFailed: serverIsToast
     };
 }

@@ -48,13 +48,13 @@
                                     >
                                     <template v-if="result.category || result.source">
                                         <!-- 2nd line -->
-                                        <span class="hidden">;</span>
+                                        <span class="hidden">{{ '; ' }}</span>
                                         <span class="text-sm font-normal"><br /></span>
                                         <span v-if="result.category" class="text-sm font-normal">{{
                                             result.category
                                         }}</span>
                                         <span v-if="result.category && result.source" class="text-sm font-normal"
-                                            >{{ ' ' }}
+                                            >{{ ' | ' }}
                                         </span>
                                         <span v-if="result.source" class="text-sm font-normal">{{
                                             sourceName(result)
@@ -104,59 +104,23 @@ const searchResults = computed<Array<SearchResultItem>>(() => geosearchStore.sea
 const loadingResults = computed<boolean>(() => geosearchStore.loadingResults);
 const failedService = computed<boolean>(() => geosearchStore.failedService);
 
-// TODO re-add if we support
-//     const fsaLookupUrl = computed<string>(() => geosearchStore.GSservice.config.fsaUrl);
-
 // zoom in to a clicked result
 const zoomIn = async (result: SearchResultItem): Promise<void> => {
-    let zoomPromise: Promise<void> | undefined;
-
-    // TODO re-add if we support
-    // use fancy fsa boundary service if appropriate
-    /*
-    if (result.flav === 'fsa' && fsaLookupUrl.value) {
-        const targetedUrl = fsaLookupUrl.value.replace(FSATOKEN, result.name);
-
-        const [rErr, rRes] = await to(jsonRequest(targetedUrl));
-
-        // if there was an error, we just fall-through to the regular zoom, targeting the fake bbox
-        if (!rErr) {
-            // rRes is the result object of an ArcServer featurelayer query
-            const poly = new Polygon(
-                'fsazoom',
-                rRes.features[0].geometry.rings,
-                SpatialReference.fromConfig(rRes.spatialReference), // technically not from a config, but config follows esri spec. this server result is raw, does not have esri class wrapper
-                true
-            );
-            zoomPromise = iApi.geo.map.zoomMapTo(poly);
-        }
-
-        // solution if the response time here becomes too noticeable.
-        // 1. add new property to SearchResultItem -->  esriPoly?: { rings: number[][][], sr: any}
-        // 2. move the url check and json request into runFSAQuery()
-        // 3. if it runs & returns, stick the values on fancyResult.esriPoly
-        // 4. the logic here changes to check if result.esriPoly exists. if so, makes the new Polygon() and zoomies it
-    }
-    */
-
-    if (!zoomPromise) {
-        // we found nothing in the FSA logic above. do a normie zoom.
-        const zoom = new Polygon(
-            'zoomies',
+    const zoom = new Polygon(
+        'zoomies',
+        [
             [
-                [
-                    [result.bbox[0], result.bbox[1]],
-                    [result.bbox[0], result.bbox[3]],
-                    [result.bbox[2], result.bbox[3]],
-                    [result.bbox[2], result.bbox[1]],
-                    [result.bbox[0], result.bbox[1]]
-                ]
-            ],
-            SpatialReference.latLongSR(),
-            true
-        );
-        zoomPromise = iApi.geo.map.zoomMapTo(zoom);
-    }
+                [result.bbox[0], result.bbox[1]],
+                [result.bbox[0], result.bbox[3]],
+                [result.bbox[2], result.bbox[3]],
+                [result.bbox[2], result.bbox[1]],
+                [result.bbox[0], result.bbox[1]]
+            ]
+        ],
+        SpatialReference.latLongSR(),
+        true
+    );
+    const zoomPromise = iApi.geo.map.zoomMapTo(zoom);
 
     // raise event that we zoomed to zomthing.
     iApi.event.emit(GlobalEvents.GEOSEARCH_ZOOM, { zoomPromise, searchItem: toRaw(result) });
