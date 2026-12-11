@@ -381,9 +381,6 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
     );
 
     // names can sometimes have extra locations tacked on.
-    // TODO might need to parse the weird unicode stuff out of the original name
-    //      it might work on its own (browser will auto-parse)
-    //      if we need to do it manually, looks like .normalize("NFD") is the call
     const splitName = strippedName.split(', ');
 
     /**

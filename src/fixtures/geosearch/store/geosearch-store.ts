@@ -46,15 +46,13 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     /**
      * This represents the active, visible search (typed words and any filters)
      */
-    // TODO rename to filteredResults
-    const searchResults = ref<Array<SearchResultItem>>([]);
+    const filteredResults = ref<Array<SearchResultItem>>([]);
 
     /**
      * This is the contents of the last server search result from the current search term.
      * Is used as input for local filters (like bounding box, province, etc) without re-querying the services.
      */
-    // TODO rename to full results
-    const savedResults = ref<Array<SearchResultItem>>([]);
+    const unfilteredResults = ref<Array<SearchResultItem>>([]);
 
     /**
      * When true, shows the loading indicator
@@ -330,8 +328,8 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
         const cleanedSearchVal = cleanSearchTerm(searchVal.value);
         if (!cleanedSearchVal) {
-            searchResults.value = [];
-            savedResults.value = [];
+            filteredResults.value = [];
+            unfilteredResults.value = [];
             loadingResults.value = false;
             lastSearchVal.value = '';
         } else {
@@ -345,16 +343,16 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
                     // store data for current search term
                     lastSearchVal.value = cleanedSearchVal;
-                    savedResults.value = searchResult.results;
+                    unfilteredResults.value = searchResult.results;
 
                     // replace old saved results
 
                     const filteredData = filterResults(
                         // @ts-expect-error it will not respect that it is the same interface, despite being the same interface.
                         queryParams.value,
-                        savedResults.value
+                        unfilteredResults.value
                     );
-                    searchResults.value = filteredData;
+                    filteredResults.value = filteredData;
                     loadingResults.value = false;
                 });
             } else {
@@ -362,42 +360,42 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                 const filteredData = filterResults(
                     // @ts-expect-error it will not respect that it is the same interface, despite being the same interface.
                     queryParams.value,
-                    savedResults.value
+                    unfilteredResults.value
                 );
-                searchResults.value = filteredData;
+                filteredResults.value = filteredData;
                 loadingResults.value = false;
             }
         }
     }
 
     return {
-        queryParams,
-        filterByExtent,
-        searchVal,
-        searchRegex,
-        lastSearchVal,
-        searchResults,
-        savedResults,
-        loadingResults,
-        failedService,
-        provinceList,
-        sourceList,
-        customSources,
         categorySort,
+        customSources,
+        failedService,
+        filterByExtent,
+        filteredResults,
         gsLang,
-        serviceUrl,
+        lastSearchVal,
+        loadingResults,
+        provinceList,
+        queryParams,
+        searchRegex,
+        searchVal,
         serviceSources,
+        serviceUrl,
+        sourceList,
+        unfilteredResults,
         abbrToProvince,
+        clearProvSourceFilters,
         fsaToProvince,
         initService,
         nameToProvince,
-        setProvince,
-        setSource,
-        setSearchTerm,
         setMapExtent,
         setMapExtentCheckbox,
-        sourceKeyToName,
-        clearProvSourceFilters
+        setProvince,
+        setSearchTerm,
+        setSource,
+        sourceKeyToName
     };
 });
 

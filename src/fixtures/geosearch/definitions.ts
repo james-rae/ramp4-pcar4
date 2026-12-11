@@ -93,20 +93,9 @@ export interface CustomSearchData {
 
 export interface CustomSearchSource {
     /**
-     * Technically obsolete
-     * TODO delete?
-     */
-    code: string;
-
-    /**
      * Category name
      */
     catName: string;
-
-    /**
-     * code to identify this source (should be same across langs, can be shared across multiple custom sources)
-     */
-    sourceCode: string; // TODO i dont think we need this anymore
 
     /**
      * visible name of this source. Will use category name if missing

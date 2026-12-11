@@ -86,8 +86,6 @@ import LoadingBar from './components/loading-bar.vue';
 import { useI18n } from 'vue-i18n';
 import type { SearchResultItem } from './definitions.ts';
 import { cleanSearchTerm } from './search-logic.ts';
-// import { FSATOKEN } from './definitions.ts';
-// import to from 'await-to-js';
 
 const { t } = useI18n();
 const iApi = inject('iApi') as InstanceAPI;
@@ -100,7 +98,7 @@ defineProps({
 });
 
 const cleanedSearchVal = computed<string>(() => cleanSearchTerm(geosearchStore.searchVal));
-const searchResults = computed<Array<SearchResultItem>>(() => geosearchStore.searchResults);
+const searchResults = computed<Array<SearchResultItem>>(() => geosearchStore.filteredResults);
 const loadingResults = computed<boolean>(() => geosearchStore.loadingResults);
 const failedService = computed<boolean>(() => geosearchStore.failedService);
 
