@@ -2,9 +2,9 @@ import type { Extent } from '@/geo/api';
 import type { ProvCode, ProvinceInfo, SourceKey } from './dov-tools';
 
 /**
- * FSA / NTS / Address / Name / LatLon
+ * FSA / NTS / Name / LatLon
  */
-export type FlavourKey = 'fsa' | 'nts' | 'add' | 'nme' | 'llg';
+export type FlavourKey = 'fsa' | 'nts' | 'nme' | 'llg';
 
 /**
  * In latlon.  [lower lon, lower lat, upper lon, upper lat]

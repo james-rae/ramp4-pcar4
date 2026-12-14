@@ -155,24 +155,26 @@ function qualityServerResult(glsr: GeoLocatorServiceResult, serverSources: Array
     if (glsr.key === 'locate' && glsr.category === 'Intersection') {
         // Intersection is same in both langs
         return false;
+
+        // address filter
+        // not sure how we want to proceed with new service
+        // if going by old rules, we would remove any records where key = 'locate' and category != 'Street' or 'Rue'
+        // maybe make this a flag??
+        // for now, show everything except Intersection (which we're culling above)
     }
 
-    if (
-        glsr.key === 'nominatim' &&
-        ['Intersection', 'Building', 'Bâtiment', 'Amenity', 'Commodité'].includes(glsr.category)
-    ) {
-        // Intersection is bilingual.
+    if (glsr.key === 'nominatim' && ['Building', 'Bâtiment', 'Amenity', 'Commodité'].includes(glsr.category)) {
+        // is 'Intersection' valid, or did I just cut n paste from locate and forget to delete?
+        // removing for now, add back if hits appear,
+        //
         // consider , 'Place','Lieu'
         // unsure what these entail. i've seen addresses, are there others that are useful?
+        //
+        // consider 'Boundary'. not sure what this entails might be like "city limits" type thing. to find french, search "Steeles"
+        /// have also found "Thompson" (manitoba)
 
         return false;
     }
-
-    // TODO address filter
-    //      not sure how we want to proceed with new service
-    //      if going by old rules, we would remove any records where key = 'locate' and category != 'Street' or 'Rue'
-    //      maybe make this a flag??
-    //      for now, show everything except Intersection (which we're culling above)
 
     return true;
 }
@@ -371,9 +373,17 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
 // ville matches city and town. municipality is same in both langs.  Country is same in both langs.
 // TODO find french of Township
 // TODO maybe add per-source restrictions. would make faster.
-//      - locate : 'City Of ', 'Ville Of ', 'Township Of ', 'Municipality Of ', 'Town Of '
+//      - locate : 'City Of ', 'Ville Of ', 'Township Of ', 'Villeship Of ', Municipality Of ', 'Town Of '
 //      - geonames: 'County of ' <-- notice lower case "of"
-const redundantNamePrefixes = ['City Of ', 'Ville Of ', 'Township Of ', 'Municipality Of ', 'Town Of ', 'County of '];
+const redundantNamePrefixes = [
+    'City Of ',
+    'Ville Of ',
+    'Township Of ',
+    'Villeship Of ',
+    'Municipality Of ',
+    'Town Of ',
+    'County of '
+];
 
 /**
  * Converts a result from geolocate server to our standard format. Attempts to handle a lot of
@@ -381,9 +391,10 @@ const redundantNamePrefixes = ['City Of ', 'Ville Of ', 'Township Of ', 'Municip
  */
 function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore): SearchResultItem {
     // geonames can have a "location" sitting in the tag value. for fun!
+    // sometimes (usually on record in quebec), the tag value is using a ; to delimit things.
     const enhancedName =
         glsr.key === 'geonames' && Array.isArray(glsr.tag) && glsr.tag.length
-            ? glsr.name + ', ' + glsr.tag[0]
+            ? (glsr.name + ', ' + glsr.tag[0]).replaceAll('; ', ', ')
             : glsr.name;
 
     // remove any overly-verbal prefixes from the value
@@ -405,6 +416,7 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
     // Handle: a split name that is a Province or a split name with the "Province (Category)" format.
     //         also if record was missing province field, try to use above to derive it
     const categoryPattern = ' (' + glsr.category + ')';
+    const integerRegex = /^\d+$/;
     splitName.forEach((individualSplit, i) => {
         // skip the first item. that is the name and shouldn't be messed with.
         if (i > 0) {
@@ -421,8 +433,12 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
                 provObject = gsStore.nameToProvince(modifiedName);
             }
 
-            if (modifiedName === provObject?.name) {
+            if (modifiedName === provObject?.name || integerRegex.test(modifiedName)) {
                 // our modified name is a province. we dont want to display it (its already shown with prov abbr)
+                // OR
+                // our name is just an integer. Tends to happen on some location results. Not sure what they mean, could be a street number sneaking in,
+                // but we dont want to show it as some isolated random number
+
                 modifiedName = '';
             }
 
@@ -439,10 +455,6 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         resFlav = 'fsa';
     } else if (srvKey === 'nts') {
         resFlav = 'nts';
-    } else {
-        // TODO figure out how 'address' flavour will work with new service.
-        //      would this be anything that comes from locate and osm?  if a user wants to block addresses they can remove locate service source?
-        //      looking at old version, all it really did was change the category name to `Street Address` / `Adresse Municipale`
     }
 
     return makeSRI(
@@ -454,7 +466,7 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         glsr.lng || 0,
         glsr.category,
         0,
-        splitName[1] || '',
+        splitName[1] || splitName[2] || '', // the fallback to Name[2] handles cases where a province name was lurking. We'll see this in geonames + tag sources names.
         splitName[2] || '',
         provObject
     );
