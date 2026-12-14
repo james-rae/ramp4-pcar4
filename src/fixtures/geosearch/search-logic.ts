@@ -144,8 +144,27 @@ function levenshteinDistance(goalText: string, testText: string): number {
  * Returns true if an item meets our display quality standards
  */
 function qualityServerResult(glsr: GeoLocatorServiceResult, serverSources: Array<SourceKey>): boolean {
+    // the server has the habit of returning sources we didn't ask for. so we need to do their job and filter here
+    if (!serverSources.includes(glsr.key)) {
+        return false;
+    }
+
+    // TODO once we have all the restrictions, optimize to reduce reduntant IF statements
+    //      Maybe create a Map() of key+category combos for greased lightning lookup
+
     if (glsr.key === 'locate' && glsr.category === 'Intersection') {
         // Intersection is same in both langs
+        return false;
+    }
+
+    if (
+        glsr.key === 'nominatim' &&
+        ['Intersection', 'Building', 'Bâtiment', 'Amenity', 'Commodité'].includes(glsr.category)
+    ) {
+        // Intersection is bilingual.
+        // consider , 'Place','Lieu'
+        // unsure what these entail. i've seen addresses, are there others that are useful?
+
         return false;
     }
 
@@ -154,11 +173,6 @@ function qualityServerResult(glsr: GeoLocatorServiceResult, serverSources: Array
     //      if going by old rules, we would remove any records where key = 'locate' and category != 'Street' or 'Rue'
     //      maybe make this a flag??
     //      for now, show everything except Intersection (which we're culling above)
-
-    // the server has the habit of returning sources we didn't ask for. so we need to do their job and filter here
-    if (!serverSources.includes(glsr.key)) {
-        return false;
-    }
 
     return true;
 }

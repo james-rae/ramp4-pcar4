@@ -100,17 +100,19 @@ export const useGeosearchStore = defineStore('geosearch', () => {
     /**
      * Returns the list of valid sources code/name objects in the active language, sorted by name
      */
-    const sourceList = computed<Array<SourceInfo>>(() =>
-        sourceNameData[gsLang.value]
-            .filter(s => s.code === '..' || serviceSources.value.includes(s.code))
-            .concat(
-                customSources.value.map(cs => {
-                    const bestName = cs.sourceName || cs.catName;
-                    return { code: bestName, name: bestName } as SourceInfo;
-                })
-            )
-            .toSorted(sortyMcGhee)
-    );
+    const sourceList = computed<Array<SourceInfo>>(() => {
+        const uniqueCustomSauces = new Set(customSources.value.map(cs => cs.sourceName || cs.catName));
+
+        const visibleServerSauces = sourceNameData[gsLang.value].filter(
+            s => s.code === '..' || serviceSources.value.includes(s.code)
+        );
+
+        const theWholeFamily = visibleServerSauces.concat(
+            Array.from(uniqueCustomSauces).map(usName => ({ code: usName, name: usName }) as SourceInfo)
+        );
+
+        return theWholeFamily.toSorted(sortyMcGhee);
+    });
 
     /**
      * Sets up things with a new config / new language

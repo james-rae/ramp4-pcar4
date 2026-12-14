@@ -94,6 +94,9 @@ const sourceKeys = ['..', 'geonames', 'nominatim', 'locate', 'fsa', 'nts', 'latl
 
 export type SourceKey = (typeof sourceKeys)[number];
 
+// TODO change FSA & NTS to be full names? They look kinda weird nestled in the long names. But long names hog more space in primary result list.
+//      and NTS is like 44 characters long in French.
+//      Alternate, condense the long names. "Names", "OSM", "GeoLoc"
 const sourceEn = ['...', 'Geographical Names', 'OpenStreetMap', 'NRCan Geolocation', 'FSA', 'NTS', 'Lat/Lon'];
 
 const sourceFr = ['...', 'Noms géographiques', 'OpenStreetMap', 'RNCan géolocalisation', 'RTA', 'SNRC', 'Lat/Lon'];
