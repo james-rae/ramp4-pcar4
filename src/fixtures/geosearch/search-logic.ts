@@ -401,12 +401,13 @@ const redundantNamePrefixes = [
  * the inconsistency of result formats.
  */
 function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore): SearchResultItem {
-    // geonames can have a "location" sitting in the tag value. for fun!
-    // sometimes (usually on record in quebec), the tag value is using a ; to delimit things.
-    const enhancedName =
+    // geonames and nts can have a "location" sitting in the tag value. for fun!
+    // sometimes (usually on record in quebec), the name or tag value is using a ; to delimit things.
+    const enhancedName = (
         (glsr.key === 'geonames' || glsr.key === 'nts') && Array.isArray(glsr.tag) && glsr.tag.length
-            ? (glsr.name + ', ' + glsr.tag[0]).replaceAll('; ', ', ')
-            : glsr.name;
+            ? glsr.name + ', ' + glsr.tag[0]
+            : glsr.name
+    ).replaceAll('; ', ', ');
 
     // remove any overly-verbal prefixes from the value
     // TODO is there a smarter / more efficient way to do this? Prob a nothingburger overall, but looks ugly
@@ -428,37 +429,44 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
     //         also if record was missing province field, try to use above to derive it
     const categoryPattern = ' (' + glsr.category + ')';
     const integerRegex = /^\d+$/;
-    splitName.forEach((individualSplit, i) => {
-        // skip the first item. that is the name and shouldn't be messed with.
-        if (i > 0) {
-            let modifiedName = individualSplit;
+    const perfectedNames = splitName
+        .map((individualSplit, i) => {
+            // skip the first item. that is the name and shouldn't be messed with.
+            if (i > 0) {
+                let modifiedName = individualSplit;
 
-            if (individualSplit.endsWith(categoryPattern)) {
-                // chop off the (Category) part.
-                modifiedName = individualSplit.slice(0, -categoryPattern.length);
+                if (individualSplit.endsWith(categoryPattern)) {
+                    // chop off the (Category) part.
+                    modifiedName = individualSplit.slice(0, -categoryPattern.length);
+                }
+
+                if (!provObject) {
+                    // the server record is missing province, see if our modified name is a province name.
+                    // we either get a hit, or provObject remains undefned.
+                    provObject = gsStore.nameToProvince(modifiedName);
+                }
+
+                if (
+                    modifiedName === provObject?.name ||
+                    integerRegex.test(modifiedName) ||
+                    modifiedName === splitName[0]
+                ) {
+                    // our modified name is a province. we dont want to display it (its already shown with prov abbr)
+                    // OR
+                    // our name is just an integer. Tends to happen on some location results. Not sure what they mean, could be a street number sneaking in,
+                    // but we dont want to show it as some isolated random number
+                    // OR
+                    // our split name is a dupe of the primary name
+
+                    modifiedName = '';
+                }
+
+                return modifiedName;
+            } else {
+                return individualSplit;
             }
-
-            if (!provObject) {
-                // the server record is missing province, see if our modified name is a province name.
-                // we either get a hit, or provObject remains undefned.
-                provObject = gsStore.nameToProvince(modifiedName);
-            }
-
-            if (modifiedName === provObject?.name || integerRegex.test(modifiedName)) {
-                // our modified name is a province. we dont want to display it (its already shown with prov abbr)
-                // OR
-                // our name is just an integer. Tends to happen on some location results. Not sure what they mean, could be a street number sneaking in,
-                // but we dont want to show it as some isolated random number
-
-                modifiedName = '';
-            }
-
-            // if we made changes, update the original array value
-            if (modifiedName !== individualSplit) {
-                splitName[i] = modifiedName;
-            }
-        }
-    });
+        })
+        .filter(n => n);
 
     let resFlav: FlavourKey = 'nme';
     const srvKey = glsr.key;
@@ -469,7 +477,7 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
     }
 
     return makeSRI(
-        splitName[0] || '',
+        perfectedNames[0] || '---',
         resFlav,
         glsr.key,
         glsr.bbox || fakeBBox(glsr.lng, glsr.lat, 0.02),
@@ -477,8 +485,8 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         glsr.lng || 0,
         glsr.category,
         0,
-        splitName[1] || splitName[2] || '', // the fallback to Name[2] handles cases where a province name was lurking. We'll see this in geonames + tag sources names.
-        splitName[2] || '',
+        perfectedNames[1] || '',
+        perfectedNames[2] || '',
         provObject
     );
 }
