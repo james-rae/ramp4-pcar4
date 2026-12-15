@@ -25,7 +25,7 @@
                     v-focus-list
                     v-if="searchResults.length > 0"
                 >
-                    <li class="relative h-56" v-for="(result, idx) in searchResults" v-bind:key="idx">
+                    <li class="relative h-68" v-for="(result, idx) in searchResults" v-bind:key="idx">
                         <button
                             type="button"
                             class="absolute inset-0 h-full w-full hover:bg-gray-300 default-focus-style"
@@ -43,8 +43,12 @@
                                     }"
                                 >
                                     <span v-html="highlightSearchTerm(result)"></span>
-                                    <span v-if="result.province || result.minorLoc" class="text-gray-600 text-sm">
-                                        {{ locationString(result) }}</span
+                                    <template v-if="result.province || result.minorLoc">
+                                        <span class="hidden">{{ '; ' }}</span>
+                                        <span class="text-sm font-normal"><br /></span>
+                                        <span class="text-gray-600 text-sm">
+                                            {{ locationString(result) }}</span
+                                        ></template
                                     >
                                     <template v-if="result.category || result.source">
                                         <!-- 2nd line -->
@@ -129,20 +133,18 @@ const zoomIn = async (result: SearchResultItem): Promise<void> => {
  */
 const highlightSearchTerm = (sri: SearchResultItem) => {
     // wrap matched search term in results inside span with styling
-    const highlightedResult = sri.name.replace(
+    return sri.name.replace(
         new RegExp(`${geosearchStore.searchRegex}`, 'gi'),
         match => '<span class="font-bold text-blue-600">' + match + '</span>'
     );
     // add comma to new highlighted result if a province/location is provided
-    return sri.province || sri.minorLoc ? highlightedResult + ',' : highlightedResult;
+    //   return sri.province || sri.minorLoc ? highlightedResult + ',' : highlightedResult;
 };
 
 const locationString = (sri: SearchResultItem): string => {
-    const provAbbr = sri.province?.code || '';
-    const placeName = sri.minorLoc || '';
-    const comma = placeName && provAbbr ? ', ' : '';
+    const funBrigade = [sri.minorLoc, sri.majorLoc, sri.province?.code];
 
-    return ' ' + placeName + comma + provAbbr;
+    return funBrigade.filter(x => x).join(', ');
 };
 
 const sourceName = (sri: SearchResultItem): string => {
