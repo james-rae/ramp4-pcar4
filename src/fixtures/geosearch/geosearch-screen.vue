@@ -42,28 +42,36 @@
                                         options: { placement: 'top-start' }
                                     }"
                                 >
-                                    <span v-html="highlightSearchTerm(result)"></span>
-                                    <template v-if="result.province || result.minorLoc">
-                                        <span class="hidden">{{ '; ' }}</span>
-                                        <span class="text-sm font-normal"><br /></span>
-                                        <span class="text-gray-600 text-sm">
-                                            {{ locationString(result) }}</span
-                                        ></template
-                                    >
-                                    <template v-if="result.category || result.source">
+                                    <div class="flex justify-between">
+                                        <span v-html="highlightSearchTerm(result)" class="truncate"></span>
+                                        <template v-if="result.province">
+                                            <span class="hidden">{{ '; ' }}</span>
+
+                                            <span class="text-gray-600 text-sm">
+                                                {{ result.province.code }}</span
+                                            ></template
+                                        >
+                                    </div>
+
+                                    <div>
                                         <!-- 2nd line -->
+                                        <span v-if="result.minorLoc" class="hidden">{{ '; ' }}</span>
+                                        <span class="text-gray-600 text-sm"> {{ locationString(result) || ' ' }}</span>
+                                    </div>
+                                    <div v-if="result.category || result.source" class="flex justify-between">
+                                        <!-- 3rd line -->
                                         <span class="hidden">{{ '; ' }}</span>
-                                        <span class="text-sm font-normal"><br /></span>
-                                        <span v-if="result.category" class="text-sm font-normal">{{
-                                            result.category
-                                        }}</span>
-                                        <span v-if="result.category && result.source" class="text-sm font-normal"
-                                            >{{ ' | ' }}
-                                        </span>
-                                        <span v-if="result.source" class="text-sm font-normal">{{
+
+                                        <span class="text-sm font-normal">{{ result.category || ' ' }}</span>
+                                        <template v-if="result.category && result.source">
+                                            <span class="hidden">{{ '; ' }} </span>
+                                            <span class="text-gray-600 text-sm">&nbsp;</span>
+                                        </template>
+
+                                        <span v-if="result.source" class="text-sm font-normal truncate">{{
                                             sourceName(result)
                                         }}</span>
-                                    </template>
+                                    </div>
                                 </div>
                             </div>
                         </button>
@@ -142,7 +150,7 @@ const highlightSearchTerm = (sri: SearchResultItem) => {
 };
 
 const locationString = (sri: SearchResultItem): string => {
-    const funBrigade = [sri.minorLoc, sri.majorLoc, sri.province?.code];
+    const funBrigade = [sri.minorLoc, sri.majorLoc];
 
     return funBrigade.filter(x => x).join(', ');
 };
