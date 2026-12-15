@@ -46,20 +46,20 @@
                                     <span v-if="result.province || result.minorLoc" class="text-gray-600 text-sm">
                                         {{ locationString(result) }}</span
                                     >
-                                    <template v-if="result.category || result.source">
-                                        <!-- 2nd line -->
+                                    <div v-if="result.category || result.source" class="flex justify-between">
+                                        <!-- 3rd line -->
                                         <span class="hidden">{{ '; ' }}</span>
-                                        <span class="text-sm font-normal"><br /></span>
-                                        <span v-if="result.category" class="text-sm font-normal">{{
-                                            result.category
-                                        }}</span>
-                                        <span v-if="result.category && result.source" class="text-sm font-normal"
-                                            >{{ ' | ' }}
-                                        </span>
-                                        <span v-if="result.source" class="text-sm font-normal">{{
+
+                                        <span class="text-sm font-normal">{{ result.category || ' ' }}</span>
+                                        <template v-if="result.category && result.source">
+                                            <span class="hidden">{{ '; ' }} </span>
+                                            <span class="text-gray-600 text-sm">&nbsp;</span>
+                                        </template>
+
+                                        <span v-if="result.source" class="text-sm font-normal truncate">{{
                                             sourceName(result)
                                         }}</span>
-                                    </template>
+                                    </div>
                                 </div>
                             </div>
                         </button>
