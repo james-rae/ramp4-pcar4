@@ -75,11 +75,6 @@ export interface CustomSearchData {
     bbox: BoundingBox;
 
     prov: ProvCode;
-
-    /**
-     * Used internally to speed up searching. Not supplied on the config.
-     */
-    cleanName?: string;
 }
 
 /**
@@ -107,7 +102,10 @@ export interface CustomSearchSource {
      */
     data: Array<CustomSearchData>;
 
-    onSearch: (term: string) => Promise<SearchResultItem[]>;
+    /**
+     * Returns results that match the regex
+     */
+    onSearch: (regex: RegExp) => Promise<SearchResultItem[]>;
 }
 
 /**
@@ -166,6 +164,11 @@ export interface SearchResultItem {
     province?: ProvinceInfo;
 
     /**
+     * Match order. -1 if result name matches the search regex (i.e. very good hit).  1 if it does not.
+     */
+    mOrder: number;
+
+    /**
      * RAMP order. Major buckets of sorting (special results, config category sort)
      * Lower number appears higher in the list
      */
@@ -191,6 +194,11 @@ export interface QueryResponse {
      * Results list
      */
     results: Array<SearchResultItem>;
+
+    /**
+     * String form of a regex that will match the search term, accommodating accent characters and omitting forbidden characters
+     */
+    termRegex: string;
 }
 
 /**

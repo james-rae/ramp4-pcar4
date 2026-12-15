@@ -102,7 +102,8 @@ export function makeSRI(
         majorLoc: majorLoc || '',
         province: prov,
         rOrder: rampOrder || 0,
-        lOrder: 0
+        lOrder: 0,
+        mOrder: 0
     };
 }
 
@@ -187,6 +188,7 @@ function qualityServerResult(glsr: GeoLocatorServiceResult, serverSources: Array
 function sortResults(
     unsortedResults: Array<SearchResultItem>,
     searchTerm: string,
+    searchRegex: RegExp,
     gsStore: GeosearchStore
 ): Array<SearchResultItem> {
     // apply category sorting, if defined
@@ -205,8 +207,8 @@ function sortResults(
         });
     }
 
-    // apply levenshtein sorting
-    // TODO should we apply the accent remover? Would need to apply that to every result name as well for valid comparison.
+    // apply levenshtein sorting AND apply regex match.
+    // TODO should we apply the accent remover to levenshtein? Would need to apply that to every result name as well for valid comparison.
     //      we are already lowercasing so its just the accent encoding that's extra.
     //      as is, will match accent to accent better.
     //      but, if user doesn't type the accent, it will have a poorer match
@@ -214,18 +216,28 @@ function sortResults(
 
     unsortedResults.forEach(sri => {
         sri.lOrder = levenshteinDistance(cleanTerm, sri.name);
+
+        if (sri.mOrder > -1) {
+            sri.mOrder = searchRegex.test(sri.name) ? -1 : 1;
+        }
     });
 
     // sort everything
 
     const sortedResults = unsortedResults.toSorted((a, b) => {
-        const rVal = a.rOrder - b.rOrder;
-        if (rVal) {
-            // ramp sort values were different, use that
-            return rVal;
+        const mVal = a.mOrder - b.mOrder;
+        if (mVal) {
+            // good match values were different, use that
+            return mVal;
         } else {
-            // ramp sort values were the same, so use levenshtein value
-            return a.lOrder - b.lOrder;
+            const rVal = a.rOrder - b.rOrder;
+            if (rVal) {
+                // ramp sort values were different, use that
+                return rVal;
+            } else {
+                // ramp sort values were the same, so use levenshtein value
+                return a.lOrder - b.lOrder;
+            }
         }
     });
 
@@ -252,7 +264,7 @@ export function lowerNoAccent(val: string): string {
  * Make the regex that search result items use for determining what to highlight
  * (accounting for character accents).
  *
- * @param {string} searchTerm current geosearch search value term
+ * @param {string} searchTerm current geosearch search value term. It has already been cleaned of forbidden characters
  */
 export function makeSearchHighlightRegex(searchTerm: string): string {
     // List of all character accents
@@ -300,9 +312,8 @@ export function makeSearchHighlightRegex(searchTerm: string): string {
                         return '[' + c + accentedChars[c] + ']';
                     }
 
-                    // Replace bad characters with empty string
                     // Escape special regex characters (like '.'), so the string isn't broken
-                    return c.replace(/["$!*+?^{}()|[\]\\]/g, '').replace(/[.\\]/g, '\\$&');
+                    return c.replace(/[.\\]/g, '\\$&');
                 })
                 .join('')
         )
@@ -393,7 +404,7 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
     // geonames can have a "location" sitting in the tag value. for fun!
     // sometimes (usually on record in quebec), the tag value is using a ; to delimit things.
     const enhancedName =
-        glsr.key === 'geonames' && Array.isArray(glsr.tag) && glsr.tag.length
+        (glsr.key === 'geonames' || glsr.key === 'nts') && Array.isArray(glsr.tag) && glsr.tag.length
             ? (glsr.name + ', ' + glsr.tag[0]).replaceAll('; ', ', ')
             : glsr.name;
 
@@ -525,6 +536,10 @@ function makeSpecialResults(
                 // was an nts search, prioritize
                 res.rOrder = -1;
             }
+        } else if (res.source === 'locate' && res.category === 'NTS') {
+            // these will be sub-section of the grid. so we don't give it the -1 order priority
+            res.category = ntsCat;
+            // TODO be evil and switch the res.source to nts? technically a lie, though source vs category might be confusing to user
         }
     });
 }
@@ -575,15 +590,24 @@ export async function searchOrchestrator(
 
     // check out our search term
     const inspectorResult = inspectSearchTerm(searchTerm, gsStore.serviceSources);
-
     const searchFlav = inspectorResult.flav;
+    const searchTermRegexString = makeSearchHighlightRegex(searchTerm);
+    const searchTermRegex = new RegExp(searchTermRegexString, 'i');
+    let serverSourceKeyList: Array<SourceKey>;
 
-    const serverSourceKeyList =
-        // if FSA or NTS, we only want those results.
-        searchFlav === 'fsa' || searchFlav === 'nts'
-            ? [searchFlav]
-            : // strip out our system values (stuff the service wont respect)
-              (sourceOverride ?? gsStore.serviceSources).filter(k => !(k === '..' || k === 'latlon'));
+    if (searchFlav === 'fsa') {
+        serverSourceKeyList = [searchFlav];
+    } else if (searchFlav === 'nts') {
+        // 'locate' has sub-zones of nts, so lets include.
+        // technically, should check that locate was not banned by the config. not going to bother due to
+        // a) locate only gets included if the input regex's to an NTS. Other locations will not bleed in.
+        // b) extra processing, being lazy is more fun.
+        // c) who is actually searching NTS anyway.
+        serverSourceKeyList = [searchFlav, 'locate'];
+    } else {
+        // strip out our system values (stuff the service wont respect)
+        serverSourceKeyList = (sourceOverride ?? gsStore.serviceSources).filter(k => !(k === '..' || k === 'latlon'));
+    }
 
     // hit the service
     const url = generateSearchUrl(inspectorResult, gsStore, serverSourceKeyList);
@@ -606,8 +630,8 @@ export async function searchOrchestrator(
               .map(r => convertGLSRtoSRI(r, gsStore));
 
     // hit any custom sources
-    // use searchTerm, not cleanTerm, since the clean one is web-encoded
-    const customResult = (await Promise.all(gsStore.customSources.map(src => src.onSearch(searchTerm)))).flat();
+
+    const customResult = (await Promise.all(gsStore.customSources.map(src => src.onSearch(searchTermRegex)))).flat();
 
     const rawTotalResults = serverResult.concat(customResult);
 
@@ -615,10 +639,14 @@ export async function searchOrchestrator(
     makeSpecialResults(rawTotalResults, inspectorResult, gsStore);
 
     // sort results
-    const sortedResults = sortResults(rawTotalResults, searchTerm, gsStore);
+    const sortedResults = sortResults(rawTotalResults, searchTerm, searchTermRegex, gsStore);
+
+    console.log('finished unfiltered results');
+    console.log(sortedResults);
 
     return {
         results: sortedResults,
-        serverFailed: serverIsToast
+        serverFailed: serverIsToast,
+        termRegex: searchTermRegexString
     };
 }

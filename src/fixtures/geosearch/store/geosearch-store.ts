@@ -3,14 +3,7 @@ import { computed, ref } from 'vue';
 import type { CustomSearchSource, GeoSearchConfig, QueryFilters, SearchResultItem } from '../definitions';
 import type { ProvCode, ProvinceInfo, SourceInfo, SourceKey } from '../dov-tools';
 import { fsaToProvLookup, provinceData, sourceNameData } from '../dov-tools';
-import {
-    cleanSearchTerm,
-    filterResults,
-    lowerNoAccent,
-    makeSearchHighlightRegex,
-    makeSRI,
-    searchOrchestrator
-} from '../search-logic';
+import { cleanSearchTerm, filterResults, makeSRI, searchOrchestrator } from '../search-logic';
 import type { Extent } from '@/geo/api';
 
 export const useGeosearchStore = defineStore('geosearch', () => {
@@ -147,25 +140,19 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                     src.data = [];
                 }
 
-                src.data.forEach(d => {
-                    d.cleanName = lowerNoAccent(d.name);
-                });
-
                 // IDEA: would it be faster to pre-compute all the SearchResultItems once?
-                //       they don't have a "cleanName" so would need to sneak around that.
-                //       but otherwise would save us generating these objects every search.
+                //       would save us generating these objects every search.
                 //       would keep larger objects in memory tho, especially if only a few
                 //       things ever get searched.
                 //       The province lookup is the only non-basic call in the object construction
 
                 return {
                     ...src,
-                    onSearch: async (searchTerm: string): Promise<SearchResultItem[]> => {
-                        const cleanedTerm = lowerNoAccent(searchTerm).replace('*', '');
+                    onSearch: async (searchTermRegex: RegExp): Promise<SearchResultItem[]> => {
                         return src.data
-                            .filter(item => item.cleanName!.includes(cleanedTerm))
-                            .map<SearchResultItem>(item =>
-                                makeSRI(
+                            .filter(item => searchTermRegex.test(item.name))
+                            .map<SearchResultItem>(item => {
+                                const r = makeSRI(
                                     item.name,
                                     'nme',
                                     // cheating. we can't know 3rd party sources at compile time so force the "its a key"
@@ -178,8 +165,10 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                                     '',
                                     '',
                                     abbrToProvince(item.prov)
-                                )
-                            );
+                                );
+                                r.mOrder = -1; // we matched the regex. Setting this here saves us from regexing again in the master sorter.
+                                return r;
+                            });
                     }
                 };
             });
@@ -225,7 +214,6 @@ export const useGeosearchStore = defineStore('geosearch', () => {
      */
     function setSearchTerm(searchTerm: string): void {
         searchVal.value = searchTerm;
-        searchRegex.value = makeSearchHighlightRegex(searchTerm);
 
         // run query after search term changes
         runQueryOnUI();
@@ -346,6 +334,7 @@ export const useGeosearchStore = defineStore('geosearch', () => {
                     // store data for current search term
                     lastSearchVal.value = cleanedSearchVal;
                     unfilteredResults.value = searchResult.results;
+                    searchRegex.value = searchResult.termRegex;
 
                     // replace old saved results
 
