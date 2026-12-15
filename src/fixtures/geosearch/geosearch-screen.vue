@@ -55,8 +55,11 @@
 
                                     <div>
                                         <!-- 2nd line -->
-                                        <span v-if="result.minorLoc" class="hidden">{{ '; ' }}</span>
-                                        <span class="text-gray-600 text-sm"> {{ locationString(result) || ' ' }}</span>
+                                        <template v-if="result.minorLoc">
+                                            <span class="hidden">{{ '; ' }}</span>
+                                            <span class="text-gray-600 text-sm">{{ locationString(result) }}</span>
+                                        </template>
+                                        <span v-else class="text-sm">&nbsp;</span>
                                     </div>
                                     <div v-if="result.category || result.source" class="flex justify-between">
                                         <!-- 3rd line -->
