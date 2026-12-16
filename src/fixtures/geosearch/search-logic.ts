@@ -461,10 +461,13 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
 
                 if (
                     modifiedName === provObject?.name ||
+                    modifiedName === 'Québec' ||
                     integerRegex.test(modifiedName) ||
                     modifiedName === splitName[0]
                 ) {
-                    // our modified name is a province. we dont want to display it (its already shown with prov abbr)
+                    // our modified name is a province. we dont want to display it (its already shown with prov abbr).
+                    // we have special case for Québec. English mode has Quebec, but some records from the province will have french spelling
+                    // in the extra names found in the tag.  It fails the prov match due to the accent, so then you see Québec QB in the final result.
                     // OR
                     // our name is just an integer. Tends to happen on some location results. Not sure what they mean, could be a street number sneaking in,
                     // but we dont want to show it as some isolated random number
