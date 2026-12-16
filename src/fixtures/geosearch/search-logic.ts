@@ -520,7 +520,7 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         glsr.bbox || fakeBBox(glsr.lng, glsr.lat, 0.02),
         glsr.lat || 0,
         glsr.lng || 0,
-        glsr.category,
+        glsr.category || (gsStore.gsLang === 'en' ? 'Uncategorized' : 'Non classifié(e)'),
         0,
         perfectedNames[1] || '',
         perfectedNames[2] || '',
