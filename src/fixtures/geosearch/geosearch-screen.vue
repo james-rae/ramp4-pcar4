@@ -48,7 +48,7 @@
                                             <span class="hidden">{{ '; ' }}</span>
 
                                             <span class="text-gray-600 text-sm">
-                                                {{ result.province.code }}</span
+                                                &nbsp;{{ result.province.code }}</span
                                             ></template
                                         >
                                     </div>
@@ -65,13 +65,13 @@
                                         <!-- 3rd line -->
                                         <span class="hidden">{{ '; ' }}</span>
 
-                                        <span class="text-sm font-normal">{{ result.category || ' ' }}</span>
+                                        <span class="text-xs font-normal">{{ result.category || ' ' }}</span>
                                         <template v-if="result.category && result.source">
                                             <span class="hidden">{{ '; ' }} </span>
-                                            <span class="text-gray-600 text-sm">&nbsp;</span>
+                                            <span class="text-xs">&nbsp;</span>
                                         </template>
 
-                                        <span v-if="result.source" class="text-sm font-normal truncate">{{
+                                        <span v-if="result.source" class="text-xs font-normal truncate">{{
                                             sourceName(result)
                                         }}</span>
                                     </div>
