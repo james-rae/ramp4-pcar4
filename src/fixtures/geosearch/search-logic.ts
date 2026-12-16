@@ -46,8 +46,10 @@ function generateSearchUrl(
     const searchTerm: string =
         termMetadata.flav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.parsedTerm;
 
-    //  then turn into comma delim string
-    const fancyKeys = sources.join(',');
+    // turn server sources into comma delim string
+    // nts nonsense: we are using 'locate' as the source since its better for nts. for other searches, remove 'nts'
+    // since we never want service in that case.
+    const fancyKeys = termMetadata.flav === 'nts' ? 'locate' : sources.filter(s => s !== 'nts').join(',');
 
     return baseUrl + '?q=' + searchTerm + '&lang=' + gsStore.gsLang + '&keys=' + fancyKeys;
 }
@@ -144,7 +146,18 @@ function levenshteinDistance(goalText: string, testText: string): number {
 /**
  * Returns true if an item meets our display quality standards
  */
-function qualityServerResult(glsr: GeoLocatorServiceResult, serverSources: Array<SourceKey>): boolean {
+function qualityServerResult(
+    glsr: GeoLocatorServiceResult,
+    serverSources: Array<SourceKey>,
+    searchMetadata: SearchTermMetadata
+): boolean {
+    // when doing an nts flavoured search, we use 'locate' source since it's better than 'nts' source.
+    // but the service will send back other rubbish from 'locate'. give an early pass to good stuff here,
+    // and the rubbish will get removed in the serverSources.includes() test below.
+    if (searchMetadata.flav === 'nts' && glsr.key === 'locate' && glsr.category === 'NTS') {
+        return true;
+    }
+
     // the server has the habit of returning sources we didn't ask for. so we need to do their job and filter here
     if (!serverSources.includes(glsr.key)) {
         return false;
@@ -401,10 +414,10 @@ const redundantNamePrefixes = [
  * the inconsistency of result formats.
  */
 function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore): SearchResultItem {
-    // geonames and nts can have a "location" sitting in the tag value. for fun!
+    // geonames can have a "location" sitting in the tag value. for fun!
     // sometimes (usually on record in quebec), the name or tag value is using a ; to delimit things.
     const enhancedName = (
-        (glsr.key === 'geonames' || glsr.key === 'nts') && Array.isArray(glsr.tag) && glsr.tag.length
+        glsr.key === 'geonames' && Array.isArray(glsr.tag) && glsr.tag.length
             ? glsr.name + ', ' + glsr.tag[0]
             : glsr.name
     ).replaceAll('; ', ', ');
@@ -469,17 +482,19 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         .filter(n => n);
 
     let resFlav: FlavourKey = 'nme';
-    const srvKey = glsr.key;
+    let srvKey = glsr.key;
     if (srvKey === 'fsa') {
         resFlav = 'fsa';
-    } else if (srvKey === 'nts') {
+    } else if (srvKey === 'locate' && glsr.category === 'NTS') {
         resFlav = 'nts';
+        // make it look like it came from nts source
+        srvKey = 'nts';
     }
 
     return makeSRI(
         perfectedNames[0] || '---',
         resFlav,
-        glsr.key,
+        srvKey,
         glsr.bbox || fakeBBox(glsr.lng, glsr.lat, 0.02),
         glsr.lat || 0,
         glsr.lng || 0,
@@ -544,10 +559,6 @@ function makeSpecialResults(
                 // was an nts search, prioritize
                 res.rOrder = -1;
             }
-        } else if (res.source === 'locate' && res.category === 'NTS') {
-            // these will be sub-section of the grid. so we don't give it the -1 order priority
-            res.category = ntsCat;
-            // TODO be evil and switch the res.source to nts? technically a lie, though source vs category might be confusing to user
         }
     });
 }
@@ -603,18 +614,11 @@ export async function searchOrchestrator(
     const searchTermRegex = new RegExp(searchTermRegexString, 'i');
     let serverSourceKeyList: Array<SourceKey>;
 
-    if (searchFlav === 'fsa') {
+    if (searchFlav === 'fsa' || searchFlav === 'nts') {
         serverSourceKeyList = [searchFlav];
-    } else if (searchFlav === 'nts') {
-        // 'locate' has sub-zones of nts, so lets include.
-        // technically, should check that locate was not banned by the config. not going to bother due to
-        // a) locate only gets included if the input regex's to an NTS. Other locations will not bleed in.
-        // b) extra processing, being lazy is more fun.
-        // c) who is actually searching NTS anyway.
-        serverSourceKeyList = [searchFlav, 'locate'];
     } else {
         // strip out our system values (stuff the service wont respect)
-        serverSourceKeyList = (sourceOverride ?? gsStore.serviceSources).filter(k => !(k === '..' || k === 'latlon'));
+        serverSourceKeyList = (sourceOverride ?? gsStore.serviceSources).filter(k => !(k === 'latlon' || k === '..'));
     }
 
     // hit the service
@@ -634,7 +638,7 @@ export async function searchOrchestrator(
     const serverResult = serverIsToast
         ? []
         : serverResultRaw!
-              .filter(glsr => qualityServerResult(glsr, serverSourceKeyList))
+              .filter(glsr => qualityServerResult(glsr, serverSourceKeyList, inspectorResult))
               .map(r => convertGLSRtoSRI(r, gsStore));
 
     // hit any custom sources
