@@ -152,10 +152,19 @@ function qualityServerResult(
     searchMetadata: SearchTermMetadata
 ): boolean {
     // when doing an nts flavoured search, we use 'locate' source since it's better than 'nts' source.
-    // but the service will send back other rubbish from 'locate'. give an early pass to good stuff here,
-    // and the rubbish will get removed in the serverSources.includes() test below.
-    if (searchMetadata.flav === 'nts' && glsr.key === 'locate' && glsr.category === 'NTS') {
-        return true;
+    // but the service will send back other rubbish from 'locate'.
+
+    if (glsr.key === 'locate' && glsr.category === 'NTS') {
+        if (searchMetadata.flav === 'nts') {
+            // its an nts record and user entered an nts code. so even though the key is not 'nts',
+            // we want the record.  The converter to standard records will re-assign the key.
+            return true;
+        } else if (!serverSources.includes('nts')) {
+            // user did not type in an nts code, and we have banned nts results in the config.
+            // so even if 'locate' is in the server sources, we want this record gone (it's nts). the check below
+            // wont catch it, so nuke it here.
+            return false;
+        }
     }
 
     // the server has the habit of returning sources we didn't ask for. so we need to do their job and filter here
