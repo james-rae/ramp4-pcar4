@@ -420,11 +420,13 @@ const redundantNamePrefixes = [
 
 /**
  * Converts a result from geolocate server to our standard format. Attempts to handle a lot of
- * the inconsistency of result formats.
+ * the inconsistency and trickery of result formats.
  */
 function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore): SearchResultItem {
-    // geonames can have a "location" sitting in the tag value. for fun!
+    // geonames can have a "location" sitting in the tag value. add them onto the primary name
+    // so the format aligns with other sources.
     // sometimes (usually on record in quebec), the name or tag value is using a ; to delimit things.
+    // convert them to comma so we have a unified delimiter.
     const enhancedName = (
         glsr.key === 'geonames' && Array.isArray(glsr.tag) && glsr.tag.length
             ? glsr.name + ', ' + glsr.tag[0]
@@ -439,7 +441,7 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
         enhancedName
     );
 
-    // names can sometimes have extra locations tacked on.
+    // break apart the primary name and any location texts into array of strings.
     const splitName = strippedName.split(', ');
 
     /**
@@ -492,6 +494,14 @@ function convertGLSRtoSRI(glsr: GeoLocatorServiceResult, gsStore: GeosearchStore
             }
         })
         .filter(n => n);
+
+    // odd case where we have duplicate location names following the main name
+    if (perfectedNames.length > 2 && perfectedNames[1] === perfectedNames[2]) {
+        perfectedNames[2] = '';
+        // yes will put a blank in the middle if we have array length 4+, but that is super rare.
+        // odds of having ['primary', 'placeX', 'placeX', 'something else'] seems miniscule.
+        // if it becomes a problem, turn perfectedNames into a `let` var and re-do the filter here.
+    }
 
     let resFlav: FlavourKey = 'nme';
     let srvKey = glsr.key;
