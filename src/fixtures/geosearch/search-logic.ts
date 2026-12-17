@@ -43,8 +43,10 @@ function generateSearchUrl(
 ): string {
     const baseUrl = gsStore.serviceUrl;
 
-    const searchTerm: string =
-        termMetadata.flav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.parsedTerm;
+    // latlon needs special `lat,lon` format. otherwise use cleaned up term and add a * to allow for substring matches.
+    // note that attempting a prefix * (i.e. '*' + term ) will result in the service sending back random stuff...appears to act like a match-everything.
+    const searchTerm =
+        termMetadata.flav === 'llg' ? `${termMetadata.lat},${termMetadata.lon}` : termMetadata.parsedTerm + '*';
 
     // turn server sources into comma delim string
     // nts nonsense: we are using 'locate' as the source since its better for nts. for other searches, remove 'nts'
@@ -403,18 +405,17 @@ function inspectSearchTerm(searchTerm: string, serviceSources: Array<SourceKey>)
     return { flav: searchFlav, parsedTerm: parsedInput, lat: resultLat, lon: resultLon };
 }
 
-// ville matches city and town. municipality is same in both langs.  Country is same in both langs.
-// TODO find french of Township
+// ville matches city and town. Municipality is same in both langs.  County is same in both langs.
 // TODO maybe add per-source restrictions. would make faster.
 //      - locate : 'City Of ', 'Ville Of ', 'Township Of ', 'Villeship Of ', Municipality Of ', 'Town Of '
 //      - geonames: 'County of ' <-- notice lower case "of"
 const redundantNamePrefixes = [
     'City Of ',
+    'Town Of ',
     'Ville Of ',
     'Township Of ',
     'Villeship Of ',
     'Municipality Of ',
-    'Town Of ',
     'County of '
 ];
 
