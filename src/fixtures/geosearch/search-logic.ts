@@ -644,25 +644,32 @@ export async function searchOrchestrator(
         serverSourceKeyList = (sourceOverride ?? gsStore.serviceSources).filter(k => !(k === 'latlon' || k === '..'));
     }
 
-    // hit the service
-    const url = generateSearchUrl(inspectorResult, gsStore, serverSourceKeyList);
+    let serverResult: Array<SearchResultItem>;
 
-    const [rErr, serverResultRaw] = await to(jsonRequest(url));
+    if (serverSourceKeyList.length) {
+        // hit the service
+        const url = generateSearchUrl(inspectorResult, gsStore, serverSourceKeyList);
 
-    console.log('geolocate server result:');
-    console.log(serverResultRaw);
+        const [rErr, serverResultRaw] = await to(jsonRequest(url));
 
-    if (rErr || !Array.isArray(serverResultRaw)) {
-        // server can return a valid response when a problem happens; often an object with a message property
-        console.error('GeoLocate service failed: ', rErr || serverResultRaw);
-        serverIsToast = true;
+        console.log('geolocate server result:');
+        console.log(serverResultRaw);
+
+        if (rErr || !Array.isArray(serverResultRaw)) {
+            // server can return a valid response when a problem happens; often an object with a message property
+            console.error('GeoLocate service failed: ', rErr || serverResultRaw);
+            serverIsToast = true;
+        }
+
+        serverResult = serverIsToast
+            ? []
+            : serverResultRaw!
+                  .filter(glsr => qualityServerResult(glsr, serverSourceKeyList, inspectorResult))
+                  .map(r => convertGLSRtoSRI(r, gsStore));
+    } else {
+        // we've config'd for no server hits
+        serverResult = [];
     }
-
-    const serverResult = serverIsToast
-        ? []
-        : serverResultRaw!
-              .filter(glsr => qualityServerResult(glsr, serverSourceKeyList, inspectorResult))
-              .map(r => convertGLSRtoSRI(r, gsStore));
 
     // hit any custom sources
 

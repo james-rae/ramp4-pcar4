@@ -123,13 +123,14 @@ export const useGeosearchStore = defineStore('geosearch', () => {
 
         // TODO decide what we want as default.  Add OSM?
         // ['latlon', 'fsa', 'nts', 'geonames', 'locate']
+        // NOTE: empty array is valid. This is the setting to force geosearch to only use custom sources.
         serviceSources.value = config.settings?.serviceSources ?? [
-            'latlon',
-            'fsa',
-            'nts',
             'geonames',
             'locate',
-            'nominatim'
+            'nominatim',
+            'fsa',
+            'nts',
+            'latlon'
         ];
 
         categorySort.value = config.settings?.sortOrder ?? [];
