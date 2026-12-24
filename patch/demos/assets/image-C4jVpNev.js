@@ -1,1 +1,0 @@
-import{__ as e}from"./store-DhUviPi-.js";async function t(t,n){return(await e(t,{responseType:`image`,...n})).data}export{t};

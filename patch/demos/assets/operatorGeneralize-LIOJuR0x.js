@@ -1,1 +1,0 @@
-import{al as e,id as t}from"./store-DhUviPi-.js";var n=new e;function r(e,t,r){return n.execute(e,t,r,null)}function i(e,r,i){let a=n.executeMany(new t(e),r,i,null);return Array.from(a)}export{r as execute,i as executeMany};

@@ -1,1 +1,0 @@
-import{od as e}from"./store-DhUviPi-.js";var t=new e;function n(e,n,r){return t.execute(e,n,r,null)}export{n as execute};
