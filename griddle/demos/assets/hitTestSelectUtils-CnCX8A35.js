@@ -1,1 +1,0 @@
-import"./screenUtils-7Li_zsDZ.js";function e(e){return e?.type===`graphic`}function t(t){return t.find(e)??null}export{t};

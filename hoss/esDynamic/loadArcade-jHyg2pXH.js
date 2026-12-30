@@ -1,1 +1,0 @@
-var e;function t(){return e||=import(`./arcadeUtils-GHril2Uk.js`).then(e=>({arcade:e.arcade,arcadeUtils:e,batchExec:e.batchExec,aiServices:e.aiServices,languageUtils:e.languageUtils,Dictionary:e.Dictionary,Feature:e.arcadeFeature,Voxel:e.Voxel,Pixel:e.Pixel})),e}export{t};
